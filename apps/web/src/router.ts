@@ -1,5 +1,4 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { can, loadSession, session } from './session'
 import MyRepairsView from './views/MyRepairsView.vue'
 import ManagementView from './views/ManagementView.vue'
 import ReportView from './views/ReportView.vue'

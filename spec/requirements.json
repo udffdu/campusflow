@@ -482,6 +482,8 @@
       "implementation": [],
       "verification": [],
       "progress_note": "保留后续需求；未实现，规则待确认。"
+    },
+    {
       "id": "CF-M1-001",
       "module": "M1",
       "title": "有权限的可预约座位搜索",

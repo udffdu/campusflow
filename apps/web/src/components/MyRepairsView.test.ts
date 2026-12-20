@@ -8,7 +8,7 @@ vi.mock('../maintenance',async original=>({...await original<object>(),maintenan
 const wrappers:ReturnType<typeof mount>[]=[]
 function render(){const w=mount(MyRepairsView,{global:{stubs:{RouterLink:{template:'<a><slot/></a>'}}}});wrappers.push(w);return w}
 const order={id:'ticket',roomId:'room',status:'IN_PROGRESS',version:3,assigneeId:'worker',description:'<img src=x>',history:[]}
-beforeEach(()=>{route.params={};request.mockReset();session.user={id:'worker',username:'w',displayName:'worker',departmentId:'d',active:true,roles:['MEMBER'],permissions:['maintenance.repair']}})
+beforeEach(()=>{route.params={};request.mockReset();session.user={id:'worker',username:'w',displayName:'worker',email:null,departmentId:'d',active:true,roles:['MEMBER'],permissions:['maintenance.repair']}})
 afterEach(()=>{wrappers.forEach(w=>w.unmount());wrappers.length=0})
 it('queries assignment through the dedicated API and renders plain text',async()=>{
  request.mockResolvedValue({items:[order],total:1,page:0,size:20});const w=render();await flushPromises()

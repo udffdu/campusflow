@@ -8,7 +8,7 @@ vi.mock('../maintenance',async original=>({...await original<object>(),maintenan
 const wrappers:ReturnType<typeof mount>[]=[]
 const order={id:'order',status:'ASSIGNED',version:2,assigneeId:'worker'}
 function render(mode:'repair'|'accept'='repair',value=order){const w=mount(RepairActions,{props:{order:value,mode}});wrappers.push(w);return w}
-beforeEach(()=>{request.mockReset();session.user={id:'worker',username:'w',displayName:'worker',departmentId:'d',active:true,roles:['MEMBER'],permissions:['maintenance.repair']}})
+beforeEach(()=>{request.mockReset();session.user={id:'worker',username:'w',displayName:'worker',email:null,departmentId:'d',active:true,roles:['MEMBER'],permissions:['maintenance.repair']}})
 afterEach(()=>{wrappers.forEach(w=>w.unmount());wrappers.length=0})
 it('starts with version and preserves the original intent after network failure',async()=>{
  request.mockRejectedValueOnce(new ApiError(0,'NETWORK','lost')).mockResolvedValueOnce({})
