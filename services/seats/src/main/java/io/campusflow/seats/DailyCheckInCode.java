@@ -11,7 +11,7 @@ import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
-/** Stateless daily room code derivation. The secret and generated codes are never persisted. */
+/** Stateless daily room code derivation. M1 stores no codes. D retains the reminder body containing the daily code. */
 public final class DailyCheckInCode {
     public static final ZoneId CAMPUS_ZONE = ZoneId.of("Asia/Shanghai");
     public static final int CODE_LENGTH = 6;

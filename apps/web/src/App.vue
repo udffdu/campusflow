@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {useLiveConnection} from './live'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, message } from './api'
@@ -11,8 +12,10 @@ import {clearPendingReservations,type Capabilities} from './reservations'
 const demoAvailable=ref(false);const bookingAvailable=ref(false)
 watch(()=>session.user?.id,async (id,previous)=>{if(previous&&previous!==id)clearPendingReservations();demoAvailable.value=false;bookingAvailable.value=false;if(id&&can('seats.availability.read'))try{const caps=await m1Get<Capabilities>('/reservation-capabilities');if(session.user?.id===id){demoAvailable.value=caps.canCreateDemoReservation;bookingAvailable.value=!!caps.canCreateReservation}}catch{}},{immediate:true})
 import Modal from './components/Modal.vue'
+useLiveConnection()
 const route = useRoute(); const router = useRouter(); const menuOpen = ref(false)
 const passwordOpen = ref(false); const currentPassword = ref(''); const newPassword = ref(''); const error = ref(''); const busy = ref(false)
+const roleLabel = computed(() => session.user?.roles.map(code => roleNames[code] ?? code).join(' · '))
 const navigation = computed(() => [
   {path:'/repairs',name:'我的维修任务',icon:'audit',show:can('maintenance.repair')},
   {path:'/maintenance-management',name:'管理工单',icon:'audit',show:can('maintenance.read.scope')},
@@ -46,11 +49,11 @@ onUnmounted(() => clearInterval(poll))
       <div class="nav-caption">工作空间</div>
       <nav aria-label="主导航"><RouterLink v-for="item in navigation" :key="item.path" :to="item.path" :class="{active:route.path===item.path}" @click="menuOpen=false"><Icon :name="item.icon"/><span>{{item.name}}</span><span v-if="item.path==='/notifications'&&session.unread" class="nav-badge">{{session.unread}}</span></RouterLink></nav>
       <div class="sidebar-note"><Icon name="shield" :size="23"/><strong>连接校园的每一处空间</strong><p>让资源有序，让协作发生。</p><span>CampusFlow / 公共服务</span></div>
-      <div class="sidebar-footer"><span class="avatar">{{session.user.displayName.slice(0,1)}}</span><div><strong>{{session.user.displayName}}</strong><small>{{roleNames[session.user.roles[0]!] ?? '成员'}}</small></div><button class="icon-button" aria-label="退出登录" :disabled="busy" @click="logout"><Icon name="logout" :size="18"/></button></div>
+      <div class="sidebar-footer"><span class="avatar">{{session.user.displayName.slice(0,1)}}</span><div><strong>{{session.user.displayName}}</strong><small>{{roleLabel}}</small></div><button class="icon-button" aria-label="退出登录" :disabled="busy" @click="logout"><Icon name="logout" :size="18"/></button></div>
     </aside>
     <div v-if="menuOpen" class="mobile-backdrop" @click="menuOpen=false"/>
     <div class="main-area">
-      <header class="topbar"><div class="breadcrumb"><button class="icon-button mobile-menu" aria-label="打开导航" @click="menuOpen=!menuOpen"><Icon name="menu"/></button><span>校园服务</span><Icon name="chevron" :size="14"/><strong>{{route.meta.title}}</strong></div><div class="topbar-actions"><span class="topbar-date">{{date}}</span><RouterLink to="/notifications" class="icon-button notification-button" aria-label="打开通知中心"><Icon name="bell"/><i v-if="session.unread"/></RouterLink><button class="icon-button" aria-label="修改密码" @click="passwordOpen=true;error='' "><Icon name="key"/></button><span class="avatar small-avatar">{{session.user.displayName.slice(0,1)}}</span></div></header>
+      <header class="topbar"><div class="breadcrumb"><button class="icon-button mobile-menu" aria-label="打开导航" @click="menuOpen=!menuOpen"><Icon name="menu"/></button><span>校园服务</span><Icon name="chevron" :size="14"/><strong>{{route.meta.title}}</strong></div><div class="topbar-actions"><span class="topbar-date">{{date}}</span><RouterLink to="/notifications" class="icon-button notification-button" aria-label="打开通知中心"><Icon name="bell"/><i v-if="session.unread"/></RouterLink><a class="text-link" href="/login" target="_blank" rel="noopener noreferrer">新账号窗口</a><button class="icon-button" aria-label="修改密码" @click="passwordOpen=true;error='' "><Icon name="key"/></button><span class="avatar small-avatar">{{session.user.displayName.slice(0,1)}}</span></div></header>
       <main id="main-content"><p v-if="error&&!passwordOpen" class="form-error" role="alert">{{error}}</p><RouterView/></main>
       <footer class="page-footer"><span>CampusFlow · 校园资源协同平台</span><span>有序连接，共享校园</span></footer>
     </div>

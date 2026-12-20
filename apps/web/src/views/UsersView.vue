@@ -10,7 +10,7 @@ import PageState from '../components/PageState.vue'
 import Pagination from '../components/Pagination.vue'
 import GovernancePanels from '../components/GovernancePanels.vue'
 const {data,loading,error,load}=useList<Identity>();const page=ref(0);const departments=ref<Department[]>([]);const roles=ref<Role[]>([]);const open=ref(false);const editing=ref<Identity|null>(null);const busy=ref(false);const formError=ref('')
-const permissionLabels:Record<string,string>={'spaces.read':'查看空间目录','spaces.write':'维护本院系空间','audit.read':'查询本院系审计','seats.availability.read':'查询可预约座位','seats.reservations.create':'创建本人座位预约','seats.reservations.read.own':'查看本人预约历史','seats.operations.read':'查看本院系预约运营数据'}
+const permissionLabels:Record<string,string>={'maintenance.report':'上报故障','maintenance.read.own':'查看本人报修','maintenance.accept':'验收本人报修','maintenance.read.scope':'查看范围内工单','maintenance.dispatch':'派单','maintenance.repair':'处理本人维修任务','rooms.read':'查看本人教室申请','rooms.apply':'申请教室','rooms.review':'教室初审','rooms.approve':'教室终审','rooms.manage':'管理教室申请','spaces.read':'查看空间目录','spaces.write':'维护本院系空间','audit.read':'查询本院系审计','seats.availability.read':'查询可预约座位','seats.reservations.create':'创建本人座位预约','seats.reservations.read.own':'查看本人预约历史','seats.operations.read':'查看本院系预约运营数据'}
 const form=ref({username:'',displayName:'',email:'',departmentId:'',roles:['MEMBER'],password:'',active:true})
 function reload(){return load(`/users?page=${page.value}&size=20`)};watch(page,reload)
 async function refreshGovernance(){try{[departments.value,roles.value]=await Promise.all([api<Department[]>('/departments'),api<Role[]>('/roles')])}catch(e){formError.value=message(e)}}

@@ -24,6 +24,7 @@ public final class CheckInHandler {
                 .POST("/api/m1/v1/reservations/{id}/check-in", this::safeCheckIn)
                 .GET("/api/m1/v1/reservations/{id}/usage", this::safeUsage)
                 .POST("/api/m1/v1/reservations/{id}/leave-seat", this::safeLeaveSeat)
+                .POST("/api/m1/v1/reservations/{id}/cancel", this::safeCancel)
                 .GET("/api/m1/v1/rooms/{id}/check-in-code", this::safeDisplay)
                 .build();
     }
@@ -41,6 +42,25 @@ public final class CheckInHandler {
     private ServerResponse safeUsage(ServerRequest request) {
         try { return usage(request); }
         catch (Exception exception) { return error(exception, request); }
+    }
+
+    private ServerResponse safeCancel(ServerRequest request) {
+        try {
+            var servlet=request.servletRequest();
+            ReservationReadController.noParams(servlet);
+            UUID id=ReservationReadController.uuid(request.pathVariable("id"));
+            String session=QueryController.session(servlet);
+            access.verify(servlet,session);
+            var call=d.call();
+            var action=ReservationAccessPolicy.Action.CANCEL;
+            var owner=call.identity(session,action).userId();
+            var result=store.cancel(owner,id,()->{
+                if(!owner.equals(call.identity(session,action).userId())) throw QueryProblem.upstream();
+            });
+            var wire=new LinkedHashMap<String,Object>(ReservationReadController.wire(result.reservation(),access.stage()));
+            wire.put("idempotent",result.idempotent());
+            return ServerResponse.ok().body(wire);
+        } catch(Exception e){return error(e,request);}
     }
 
     private ServerResponse safeLeaveSeat(ServerRequest request) {

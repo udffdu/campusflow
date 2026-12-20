@@ -1,5 +1,7 @@
 # M3 维修人员候选适配约定 v1（留给 D 评审）
 
+当前本地实现见[维修人员目录和资格复核](local-integration.md)，待合并前评审。以下保留原阶段设计背景。
+
 2026-11-02：用户明确授权任务2“给D留下接口，其他按照要求完成”。本文定义 M3 需要的数据，不宣称 D 已评审或已实现。未擅自创建 D HTTP 路径。
 
 M3 浏览器入口：GET /api/v1/maintenance/management/work-orders/{id}/candidates?q=&page=0&size=20。

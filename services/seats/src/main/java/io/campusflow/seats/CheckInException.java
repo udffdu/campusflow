@@ -6,6 +6,7 @@ public final class CheckInException extends RuntimeException {
         CHECK_IN_STATE_CONFLICT,
         CHECK_IN_TOO_EARLY,
         CHECK_IN_DEADLINE_PASSED,
+        CANCEL_STATE_CONFLICT, CANCEL_TOO_LATE,
         LEAVE_SEAT_STATE_CONFLICT,
         CHECK_IN_CODE_INVALID,
         CHECK_IN_RATE_LIMITED

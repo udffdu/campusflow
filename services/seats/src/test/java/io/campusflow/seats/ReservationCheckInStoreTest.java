@@ -24,7 +24,7 @@ class ReservationCheckInStoreTest {
     @BeforeAll static void database() throws Exception {
         postgres = EmbeddedPostgres.builder().setPort(0).setServerConfig("listen_addresses", "127.0.0.1").start();
         dataSource = postgres.getPostgresDatabase(); jdbc = new JdbcTemplate(dataSource);
-        assertEquals(5, Flyway.configure().dataSource(dataSource).schemas("m1").defaultSchema("m1").load().migrate().migrationsExecuted);
+        assertEquals(7, Flyway.configure().dataSource(dataSource).schemas("m1").defaultSchema("m1").load().migrate().migrationsExecuted);
     }
     @AfterAll static void close() throws Exception { if (postgres != null) postgres.close(); }
     @BeforeEach void reset() {
@@ -140,6 +140,31 @@ class ReservationCheckInStoreTest {
             assertEquals(Set.of(false,true),Set.of(a.get(10,TimeUnit.SECONDS).idempotent(),b.get(10,TimeUnit.SECONDS).idempotent()));
             assertEquals(1,count("reservation_transitions"));assertEquals(2,count("outbox_events"));
         } finally {pool.shutdownNow();assertTrue(pool.awaitTermination(5,TimeUnit.SECONDS));}
+    }
+
+    @Test void cancelReleasesBothConflictsOnceAndNeverMarksNoShow(){
+        var store=store(Clock.fixed(START.minusSeconds(1),ZoneOffset.UTC));
+        assertCode(CheckInException.Code.RESERVATION_NOT_FOUND,()->store.cancel(UUID.randomUUID(),reservation.id(),()->{}));
+        var result=store.cancel(user,reservation.id(),()->{});
+        assertEquals(ReservationStatus.CANCELLED,result.reservation().status());
+        assertFalse(result.idempotent());
+        assertEquals(2,result.reservation().version());
+        assertTrue(store.cancel(user,reservation.id(),()->{}).idempotent());
+        assertEquals(1,count("reservation_transitions"));
+        assertEquals(1,jdbc.queryForObject("select count(*) from m1.outbox_events where event_type='RESERVATION_CANCELLED'",Integer.class));
+        assertEquals(0,count("reservation_violations"));
+        var replacement=store.create(new CreateReservation(user,room,seat,reservation.period(),1),"replacement");
+        assertEquals(ReservationStatus.CONFIRMED,replacement.status());
+        assertNotEquals(reservation.id(),replacement.id());
+    }
+
+    @Test void cancelStopsAtStartAndCannotUndoAnEarlyCheckIn(){
+        var atStart=Clock.fixed(START,ZoneOffset.UTC);
+        assertCode(CheckInException.Code.CANCEL_TOO_LATE,()->store(atStart).cancel(user,reservation.id(),()->{}));
+        var early=Clock.fixed(START.minusSeconds(60),ZoneOffset.UTC);
+        var codes=codes(early);
+        store(early).checkIn(user,reservation.id(),codes.current(room).code(),codes,()->{});
+        assertCode(CheckInException.Code.CANCEL_STATE_CONFLICT,()->store(early).cancel(user,reservation.id(),()->{}));
     }
 
     private ReservationStore store(Clock clock){return new ReservationStore(dataSource,new ReservationPolicy(Duration.ofDays(2),Duration.ofHours(4),clock),clock,Duration.ofSeconds(2));}

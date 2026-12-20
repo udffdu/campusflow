@@ -1,6 +1,6 @@
 {
   "register_status": "partial_draft",
-  "coverage_note": "已登记 D、M1、M2、集成与工程要求。M1 个人预约及生命周期、M2 申请审批已实现并具备验证入口；真实 SMTP、M1 整室占用与 M2/M3 完整联调仍未验收。M3 全量需求待补充，不宣称全组基线已冻结。M3六阶段按最终规则重建并获用户内部验收；真实D联调、外部评审及后续维修未完成。",
+  "coverage_note": "D、M1、M2、M3 和跨模块占用链路已登记。2026-12-20 本地集成版支持统一登录、持久化与状态写回，详见 docs/process/local-integration-results.md。原进度说明保留阶段背景。组内评审、真实 SMTP、生产部署及其他未完成需求仍待验收。",
   "requirements": [
     {
       "id": "CF-M2-001",
@@ -191,43 +191,65 @@
       "module": "INT",
       "title": "M2 占用与 M1 预约互斥",
       "baseline_status": "proposed",
-      "status": "planned",
+      "status": "implemented",
       "acceptance": [
         "真实网络调用完成审批占用和撤销释放",
         "个人预约与整教室占用并发时不出现双重成功",
         "可查看 M2 申请作为占用来源"
       ],
-      "implementation": [],
-      "verification": []
+      "implementation": [
+        "services/seats/src/main/java/io/campusflow/seats/ExternalOccupancy.java",
+        "services/seats/src/main/java/io/campusflow/seats/ReservationStore.java",
+        "services/rooms/src/main/java/io/campusflow/rooms/ApplicationService.java"
+      ],
+      "verification": [
+        "scripts/check_local_stack.py",
+        "docs/process/local-integration-results.md"
+      ]
     },
     {
       "id": "CF-INT-002",
       "module": "INT",
       "title": "维修限制按来源解除",
       "baseline_status": "proposed",
-      "status": "planned",
+      "status": "implemented",
       "acceptance": [
         "维修中工单通过网络使对应教室全部座位下架",
         "两个维修工单只解除一个时教室仍受限",
         "维修解除不清除 M2 时段占用",
         "来源可追溯至具体工单"
       ],
-      "implementation": [],
-      "verification": []
+      "implementation": [
+        "services/seats/src/main/java/io/campusflow/seats/ExternalOccupancy.java",
+        "services/seats/src/main/java/io/campusflow/seats/ReservationStore.java",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/MaintenanceSync.java"
+      ],
+      "verification": [
+        "scripts/check_local_stack.py",
+        "docs/process/local-integration-results.md"
+      ]
     },
     {
       "id": "CF-INT-003",
       "module": "INT",
       "title": "重复与乱序请求恢复",
       "baseline_status": "proposed",
-      "status": "planned",
+      "status": "implemented",
       "acceptance": [
         "相同操作重复发送不重复生效",
         "旧创建请求不能复活已释放占用",
         "调用成功但响应丢失时可查询恢复"
       ],
-      "implementation": [],
-      "verification": []
+      "implementation": [
+        "services/seats/src/main/java/io/campusflow/seats/ExternalOccupancy.java",
+        "services/seats/src/main/java/io/campusflow/seats/ReservationStore.java",
+        "services/rooms/src/main/java/io/campusflow/rooms/ApplicationService.java",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/MaintenanceSync.java"
+      ],
+      "verification": [
+        "scripts/check_local_stack.py",
+        "docs/process/local-integration-results.md"
+      ]
     },
     {
       "id": "CF-ENG-001",

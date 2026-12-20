@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import {useLiveRefresh} from '../live'
 import {computed,onMounted,reactive,ref,watch} from 'vue'
 import {message} from '../api'
 import PageState from '../components/PageState.vue'
 import {operationStatuses,queryOperations,shanghaiInstant,type OperationsResponse,type OperationStatus} from '../operations'
 
-const labels:Record<OperationStatus,string>={CONFIRMED:'待签到',CHECKED_IN:'使用中',COMPLETED:'已完成',NO_SHOW:'违约',DISRUPTED:'已中断'}
-const statusClass:Record<OperationStatus,string>={CONFIRMED:'pending',CHECKED_IN:'active',COMPLETED:'success',NO_SHOW:'danger',DISRUPTED:'neutral'}
+const labels:Record<OperationStatus,string>={CONFIRMED:'待签到',CHECKED_IN:'使用中',COMPLETED:'已完成',NO_SHOW:'违约',DISRUPTED:'已中断',CANCELLED:'已取消'}
+const statusClass:Record<OperationStatus,string>={CONFIRMED:'pending',CHECKED_IN:'active',COMPLETED:'success',NO_SHOW:'danger',DISRUPTED:'neutral',CANCELLED:'neutral'}
 const shifted=new Date(Date.now()+8*3600_000)
 const earlier=new Date(shifted.getTime()-6*86400_000).toISOString().slice(0,10)
 const later=new Date(shifted.getTime()+86400_000).toISOString().slice(0,10)
@@ -23,6 +24,12 @@ const dateTime=(value:string)=>new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/S
 const roomName=(id:string,code:string|null)=>data.value?.resources.rooms.find(room=>room.id===id)?.name??code??'未知教室'
 const seatLabel=(id:string,code:string|null)=>{const seat=data.value?.resources.seats.find(value=>value.id===id);const room=seat?data.value?.resources.rooms.find(value=>value.id===seat.roomId):undefined;return `${room?.code??'未知教室'} / ${code??seat?.code??'未知座位'}`}
 onMounted(()=>void load(true))
+useLiveRefresh(async()=>{
+  if(loading.value||!data.value||document.activeElement?.matches('input,select'))return
+  const previous=data.value
+  const latest=await queryOperations(params(cursors.value[page.value]??null))
+  if(previous===data.value&&!loading.value)data.value=latest
+})
 </script>
 
 <template><div class="operations-page">

@@ -56,13 +56,25 @@ services:
         condition: service_healthy
       platform:
         condition: service_started
+  gateway:
+    image: node:22-alpine
+    user: node
+    command: ["node", "/app/gateway.mjs"]
+    volumes:
+      - ../apps/web/gateway.mjs:/app/gateway.mjs:ro
+    environment:
+      D_PROXY_TARGET: http://platform:8080
+      M2_PROXY_TARGET: http://rooms:8082
+    depends_on: [platform, rooms]
   web:
     build: ../apps/web
+    volumes:
+      - ./stack/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./stack/local.conf:/etc/nginx/listener.conf:ro
     ports:
       - "127.0.0.1:8088:80"
     depends_on:
-      - platform
-      - rooms
+      - gateway
 volumes:
   postgres-data:
   rooms-postgres-data:

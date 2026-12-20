@@ -62,7 +62,7 @@ class ReportingTest {
         r.add("maintenance.d-url",()->"http://127.0.0.1:"+D.getAddress().getPort());r.add("maintenance.service-key",()->KEY);r.add("maintenance.cookie-secure",()->false);
     }
     @Autowired MockMvc mvc;@Autowired JdbcTemplate db;@Autowired ObjectMapper mapper;@Autowired Flyway flyway;
-    @BeforeEach void reset() { mode="ok";db.execute("truncate maintenance_intents,lifecycle_results,dispatch_results,creation_results,audit_outbox,work_order_history,work_orders"); }
+    @BeforeEach void reset() { mode="ok";db.execute("truncate work_order_notices,maintenance_intents,lifecycle_results,dispatch_results,creation_results,audit_outbox,work_order_history,work_orders"); }
     @AfterAll static void close() throws Exception { D.stop(0);PG.close(); }
     MockHttpServletRequestBuilder csrf(MockHttpServletRequestBuilder req) throws Exception {
         var res=mvc.perform(get("/api/v1/maintenance/csrf")).andExpect(status().isOk()).andReturn().getResponse();var body=mapper.readTree(res.getContentAsString());
@@ -355,7 +355,7 @@ class ReportingTest {
         try{
             Flyway.configure().dataSource(url,"postgres","").schemas(schema).target("1").load().migrate();
             UUID id=UUID.randomUUID();db.update("insert into "+schema+".work_orders values(?,?,?,?,?,?,?,?,?)",id,A,ROOM,DEP,1,"OTHER","existing repair","PENDING_DISPATCH",java.sql.Timestamp.from(java.time.Instant.now()));
-            var upgraded=Flyway.configure().dataSource(url,"postgres","").schemas(schema).load();assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(3);assertThat(upgraded.migrate().migrationsExecuted).isZero();
+            var upgraded=Flyway.configure().dataSource(url,"postgres","").schemas(schema).load();assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(4);assertThat(upgraded.migrate().migrationsExecuted).isZero();
             assertThat(db.queryForObject("select version from "+schema+".work_orders where id=?",Long.class,id)).isEqualTo(1);assertThat(db.queryForObject("select updated_at=created_at from "+schema+".work_orders where id=?",Boolean.class,id)).isTrue();upgraded.validate();
         }finally{db.execute("drop schema "+schema+" cascade");}
     }
@@ -428,7 +428,7 @@ class ReportingTest {
             db.update("insert into "+schema+".work_order_history(id,work_order_id,actor_id,status,occurred_at,action,from_status,assignee_id) values(?,?,?,'ASSIGNED',?::timestamptz,'ASSIGNED','PENDING_DISPATCH',?)",assignedHistory,id,A,assignedTime,B);
             var dispatched=new LinkedHashMap<String,Object>(old);dispatched.put("status","ASSIGNED");dispatched.put("version",2);dispatched.put("assignedAt",assignedTime);dispatched.put("assigneeId",B);dispatched.put("dispatcherId",A);dispatched.put("updatedAt",assignedTime);dispatched.remove("history");
             db.update("insert into "+schema+".dispatch_results values(?,?,?,?)",A,"dispatch-key","original-dispatch",mapper.writeValueAsString(dispatched));
-            var migrated=Flyway.configure().dataSource(url,"postgres","").schemas(schema).load();assertThat(migrated.migrate().migrationsExecuted).isEqualTo(2);
+            var migrated=Flyway.configure().dataSource(url,"postgres","").schemas(schema).load();assertThat(migrated.migrate().migrationsExecuted).isEqualTo(3);
             var snapshot=mapper.readTree(db.queryForObject("select response_json from "+schema+".creation_results",String.class));assertThat(snapshot.has("resourceVersion")).isFalse();assertThat(snapshot.path("history").get(0).path("id").asText()).isEqualTo(history.toString());assertThat(snapshot.path("history").get(0).path("toStatus").asText()).isEqualTo("PENDING_DISPATCH");assertThat(snapshot.path("version").asInt()).isEqualTo(1);assertThat(db.queryForObject("select canonical_content from "+schema+".creation_results",String.class)).isEqualTo("original-input");assertThat(migrated.migrate().migrationsExecuted).isZero();
             assertThat(snapshot.path("status").asText()).isEqualTo("PENDING_DISPATCH");assertThat(snapshot.path("assigneeId").isNull()).isTrue();assertThat(snapshot.path("history").size()).isEqualTo(1);
             var savedDispatch=mapper.readTree(db.queryForObject("select response_json from "+schema+".dispatch_results",String.class));assertThat(savedDispatch.path("status").asText()).isEqualTo("ASSIGNED");assertThat(savedDispatch.path("version").asInt()).isEqualTo(2);assertThat(savedDispatch.path("history").size()).isEqualTo(2);assertThat(savedDispatch.path("history").get(1).path("id").asText()).isEqualTo(assignedHistory.toString());
@@ -454,7 +454,7 @@ class ReportingTest {
     @Test void G_emptyMigrationAndRepeat() {
         String schema="migration_"+UUID.randomUUID().toString().replace("-","");
         var clean=Flyway.configure().dataSource(PG.getJdbcUrl("postgres","postgres"),"postgres","").schemas(schema).load();
-        try { assertThat(clean.migrate().migrationsExecuted).isEqualTo(4);assertThat(clean.migrate().migrationsExecuted).isZero();clean.validate(); }
+        try { assertThat(clean.migrate().migrationsExecuted).isEqualTo(5);assertThat(clean.migrate().migrationsExecuted).isZero();clean.validate(); }
         finally { db.execute("drop schema "+schema+" cascade"); }
         flyway.validate();
     }

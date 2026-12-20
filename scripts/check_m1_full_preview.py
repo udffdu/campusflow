@@ -48,8 +48,7 @@ def main():
             d=launch(stack,'platform',args.d_port,env,logs);m1=start_jar(stack,env,args.m1_port,logs,'full-preview')
             d_base=f'http://127.0.0.1:{args.d_port}';m_base=f'http://127.0.0.1:{args.m1_port}'
             admin,users,resources=seed(d_base,password,many=False,student_email='student@example.test')
-            admin.request('/api/v1/roles','POST',dict(code='SEAT_OPERATOR',name='座位预约运营',permissions=['seats.operations.read']),201)
-            admin.request('/api/v1/users','POST',dict(username='operator',displayName='本地运营人员',email='operator@example.invalid',departmentId=DEPT,roles=['MEMBER','SEAT_OPERATOR'],password=password),201)
+            admin.request('/api/v1/users','POST',dict(username='operator',displayName='本地运营人员',email='operator@example.invalid',departmentId=DEPT,roles=['MEMBER','SEAT_OPERATIONS'],password=password),201)
             fixture=database.command({'op':'seedFullPreview','userId':users['student']['id'],'seatIds':[seat['id'] for seat in resources['seats']],
                                       'roomId':resources['room']['id'],'outsideRoomId':resources['cross']['id'],'outsideSeatId':resources['crossSeat']['id']})
             database.command({'op':'triggerReminderPair','reservationId':fixture['activeReservationId']})

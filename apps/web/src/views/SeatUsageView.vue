@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {useLiveRefresh} from '../live'
 import {computed,onMounted,onUnmounted,ref} from 'vue'
 import {useRoute} from 'vue-router'
 import {message} from '../api'
@@ -14,6 +15,14 @@ async function confirmLeave(){leaving.value=true;error.value='';try{const value=
 let timer:ReturnType<typeof setInterval>
 onMounted(()=>{void load();timer=setInterval(()=>{now.value=Date.now()},1000)})
 onUnmounted(()=>clearInterval(timer))
+useLiveRefresh(async()=>{
+  if(!active.value||leaving.value||loading.value||confirming.value)return
+  const current=id.value,value=await usageSession(current)
+  if(current===id.value&&active.value&&!leaving.value&&!confirming.value){
+    serverOffset.value=Date.parse(value.serverTime)-Date.now()
+    data.value=value
+  }
+})
 </script>
 <template><div class="usage-page"><div class="page-heading"><div><div class="eyebrow">M1 / SEAT IN USE</div><h1>座位使用状态</h1><p>签到与退座均以服务端记录为准，刷新页面不会丢失使用状态。</p></div><RouterLink class="button secondary" to="/my-reservations">返回我的预约</RouterLink></div>
   <p v-if="loading" role="status">正在读取使用状态…</p><p v-if="error" class="form-error" role="alert">{{error}} <button v-if="!data" class="text-link" @click="load">重试</button></p>

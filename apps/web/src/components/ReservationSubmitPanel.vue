@@ -7,7 +7,7 @@ import {definitiveFailure,validOwnReservation,finishPending,pendingFor,savePendi
 const props=withDefaults(defineProps<{selection?:ReservationIntent&{seatCode:string;roomCode:string};canCreate:boolean;demo?:boolean}>(),{demo:true})
 const emit=defineEmits<{pending:[boolean];created:[OwnReservation]}>()
 const pending=ref<PendingReservation>();const record=ref<OwnReservation>();const recordLabel=ref('');const busy=ref(false);const error=ref('');const unknown=ref(false)
-const states:Record<string,string>={CONFIRMED:'已预约',CHECKED_IN:'已签到',COMPLETED:'已完成',NO_SHOW:'未签到取消',DISRUPTED:'系统原因终止'}
+const states:Record<string,string>={CONFIRMED:'已预约',CHECKED_IN:'已签到',COMPLETED:'已完成',NO_SHOW:'未签到取消',DISRUPTED:'系统原因终止',CANCELLED:'已取消'}
 let alive=true;const userId=session.user?.id??''
 watch(pending,p=>emit('pending',!!p),{immediate:true})
 watch(()=>props.selection,(value,old)=>{if(value&&value!==old&&!pending.value)record.value=undefined})

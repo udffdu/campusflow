@@ -48,7 +48,7 @@ class ReservationStoreTest {
         dataSource = postgres.getPostgresDatabase();
         jdbc = new JdbcTemplate(dataSource);
         flyway = Flyway.configure().dataSource(dataSource).schemas("m1").defaultSchema("m1").load();
-        assertEquals(5, flyway.migrate().migrationsExecuted);
+        assertEquals(7, flyway.migrate().migrationsExecuted);
     }
 
     @AfterAll static void closeDatabase() throws Exception {
@@ -134,7 +134,7 @@ class ReservationStoreTest {
         var actual=new java.util.ArrayList<ReservationRecord>();actual.addAll(first.items());actual.addAll(second.items());actual.addAll(third.items());
         assertEquals(records.stream().map(r->r.id().toString()).sorted(java.util.Comparator.reverseOrder()).toList(),actual.stream().map(r->r.id().toString()).toList());
         assertEquals(java.util.Set.of(ReservationStatus.values()),actual.stream().map(ReservationRecord::status).collect(java.util.stream.Collectors.toSet()));
-        assertTrue(actual.stream().allMatch(r->r.userId().equals(user)));assertNull(third.next());assertCounts(6,6,6);
+        assertTrue(actual.stream().allMatch(r->r.userId().equals(user)));assertNull(third.next());assertCounts(7,7,7);
     }
 
     @Test void historyCursorDoesNotRepeatRowsAfterNewInsertion() {
@@ -212,7 +212,7 @@ class ReservationStoreTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ReservationStatus.class, names = {"COMPLETED", "NO_SHOW", "DISRUPTED"})
+    @EnumSource(value = ReservationStatus.class, names = {"COMPLETED", "NO_SHOW", "DISRUPTED", "CANCELLED"})
     void terminalFixturesDoNotHoldSeat(ReservationStatus status) {
         var record = store.create(request(), "terminal-fixture");
         // Fixture only: this does not implement B's transition protocol.

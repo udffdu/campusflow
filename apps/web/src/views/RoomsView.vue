@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {useLiveRefresh} from '../live'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { allPages, api, message } from '../api'
@@ -32,9 +33,14 @@ let detailSerial=0
 async function openDetail(id:string){const serial=++detailSerial;detailLoading.value=true;detailError.value='';try{const result=await api<ApplicationDetail>(`/room-applications/${id}`);if(serial===detailSerial){detail.value=result;comment.value='';action.value=''}}catch(e){if(serial===detailSerial)detailError.value=message(e)}finally{if(serial===detailSerial)detailLoading.value=false}}
 function closeDetail(){detailSerial++;detail.value=null;detailError.value='';action.value='';comment.value=''}
 async function execute(){if(!app.value||!action.value)return;busy.value=true;detailError.value='';try{const current=app.value;const decision=['APPROVE','REJECT'].includes(action.value);detail.value=await api<ApplicationDetail>(`/room-applications/${current.id}/${decision?'decisions':action.value}`,'POST',{expectedVersion:current.version,comment:comment.value,...(decision?{step:current.currentStep,decision:action.value}:{})});comment.value='';action.value='';await reload()}catch(e){detailError.value=message(e)}finally{busy.value=false}}
-let poll:ReturnType<typeof setInterval>
-onMounted(async()=>{void reload();if(typeof route.query.id==='string')void openDetail(route.query.id);poll=setInterval(()=>{if(!busy.value&&!createOpen.value&&!detail.value)void reload()},15000)})
-onUnmounted(()=>{clearInterval(poll);detailSerial++})
+onMounted(async()=>{void reload();if(typeof route.query.id==='string')void openDetail(route.query.id)})
+onUnmounted(()=>{detailSerial++})
+useLiveRefresh(async()=>{
+  if(!app.value||busy.value||detailLoading.value||action.value||comment.value)return
+  const id=app.value.id,serial=++detailSerial
+  const latest=await api<ApplicationDetail>('/room-applications/'+id)
+  if(serial===detailSerial&&!busy.value&&!action.value&&!comment.value)detail.value=latest
+})
 </script>
 <template>
   <div class="page-heading"><div><div class="eyebrow">CAMPUS / ROOM APPLICATIONS</div><h1>教室申请</h1><p>为一场讨论、一次活动，找到合适的空间。</p></div><button v-if="can('rooms.apply')" class="button" @click="create"><Icon name="plus" :size="17"/>申请教室</button></div>

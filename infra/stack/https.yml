@@ -1,0 +1,18 @@
+services:
+  platform:
+    environment:
+      COOKIE_SECURE: "true"
+  seats:
+    environment:
+      M1_BROWSER_ORIGIN: https://${CF_DOMAIN:?Set CF_DOMAIN to the public hostname}
+  rooms:
+    environment:
+      COOKIE_SECURE: "true"
+  maintenance:
+    environment:
+      M3_COOKIE_SECURE: "true"
+  web:
+    ports: !override ["443:443"]
+    volumes:
+      - ./tls.conf:/etc/nginx/listener.conf:ro
+      - ./secrets:/etc/nginx/certs:ro

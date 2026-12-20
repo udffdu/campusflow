@@ -20,7 +20,7 @@
 bash scripts/check-m1-operations.sh
 ```
 
-脚本依次执行 D 与 M1 测试、Web 测试和生产构建，再启动隔离 PostgreSQL、D、M1，创建仅含运营读取权限的`SEAT_OPERATOR`角色，并验证以下真实 HTTP 场景：
+脚本依次执行 D 与 M1 测试、Web 测试和生产构建，再启动隔离 PostgreSQL、D、M1，为隔离账号分配只含运营读取权限的内置角色 `SEAT_OPERATIONS`，并验证以下真实 HTTP 场景：
 
 1. 缺少会话返回401；
 2. 普通预约用户返回403；
@@ -30,7 +30,9 @@ bash scripts/check-m1-operations.sh
 6. 状态筛选后的列表与汇总一致；
 7. D 不可用时返回503。
 
-本轮实现期间，Platform 完整测试、M1 的`QueryHttpTest`与`ReservationOperationsStoreTest`共71项、Web 15个测试文件共70项、TypeScript检查及生产构建曾通过；隔离HTTP脚本输出7项PASS。人工预览发现前端最初错误限制固定主数据UUID的版本位，修复后新增真实院系编号回归用例并单独通过4项`operations.test.ts`测试，用户随后确认页面正常。以上均为本地结果；后续代码变化应重新执行脚本，远程结果以对应提交的 GitHub Actions 为准。
+2026-12-20 新增内置运营管理员后，运行 `python scripts/check_m1_operations.py`，9 项隔离 HTTP 检查通过。新增的两项检查确认系统管理员和空间管理员未兼任运营角色时都返回 403。只持有运营管理员角色的样本账号可以读取本院系数据，签到率为 2/3，跨院系筛选返回 403。测试账号仅存在于隔离数据库。
+
+早期验证期间，Platform 完整测试、M1 的`QueryHttpTest`与`ReservationOperationsStoreTest`共71项、Web 15个测试文件共70项、TypeScript检查及生产构建曾通过；隔离HTTP脚本输出7项PASS。人工预览发现前端最初错误限制固定主数据UUID的版本位，修复后新增真实院系编号回归用例并单独通过4项`operations.test.ts`测试，用户随后确认页面正常。以上均为本地结果；后续代码变化应重新执行脚本，远程结果以对应提交的 GitHub Actions 为准。
 
 ## 人工页面验收
 

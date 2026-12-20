@@ -4,7 +4,7 @@
 
 ## 权限与范围
 
-- D 权限目录登记独立权限`seats.operations.read`，但不自动授予`ADMIN`、`MEMBER`或其他既有角色；必须由有权的 D 管理员显式配置运营角色。
+- D 的内置角色 `SEAT_OPERATIONS`（运营管理员）只含 `seats.operations.read`。由系统管理员向负责运营的账号显式分配，`ADMIN`、`SPACE_MANAGER`、普通成员和座位预约用户不自动获得此权限。
 - M1 每次请求都通过 D 的公开内部接口校验当前会话、权限与院系，不信任请求中的用户或院系字段。
 - 可见范围为当前身份院系下的教室及其座位。指定范围外的`roomId`或`seatId`返回 403，而不是退化为全局查询。
 - 接口只读，使用只读可重复读事务；不会改变预约、签到、违约、通知或资源状态。
@@ -24,7 +24,7 @@ Cookie: CF_SESSION=...
 | `from`、`to` | 是 | UTC `Z`时间；查询区间为`[from,to)`，`from < to`且最长31天 |
 | `roomId` | 否 | 必须属于当前院系范围 |
 | `seatId` | 否 | 必须属于当前院系范围；同时指定教室时二者必须匹配 |
-| `status` | 否 | `CONFIRMED`、`CHECKED_IN`、`COMPLETED`、`NO_SHOW`或`DISRUPTED` |
+| `status` | 否 | `CONFIRMED`、`CHECKED_IN`、`COMPLETED`、`NO_SHOW`、`DISRUPTED`或`CANCELLED` |
 | `size` | 否 | 1～100，默认20 |
 | `cursor` | 否 | 服务端返回的不透明游标；与院系及当前筛选条件绑定，客户端不得构造或跨筛选复用 |
 
@@ -63,7 +63,7 @@ Cookie: CF_SESSION=...
   "total": 1,
   "summary": {
     "total": 1,
-    "byStatus": {"CONFIRMED": 0, "CHECKED_IN": 0, "COMPLETED": 1, "NO_SHOW": 0, "DISRUPTED": 0},
+    "byStatus": {"CONFIRMED": 0, "CHECKED_IN": 0, "COMPLETED": 1, "NO_SHOW": 0, "DISRUPTED": 0, "CANCELLED": 0},
     "checkedIn": 1,
     "violations": 0,
     "eligible": 1,
@@ -86,7 +86,7 @@ Cookie: CF_SESSION=...
 - `checkedIn = CHECKED_IN + COMPLETED`，`violations = NO_SHOW`，`eligible = checkedIn + violations`。
 - `checkInRate = checkedIn / eligible`；没有可评价记录时返回`null`，不会用0掩盖无样本。
 - `reservedDurationSeconds`只累计`CONFIRMED`、`CHECKED_IN`和`COMPLETED`在查询区间内的预约时长。
-- `actualUsageSeconds`只累计`CHECKED_IN`和`COMPLETED`从真实签到转换到完成时刻（使用中取服务端当前时刻）的区间，并裁剪到预约及查询区间；`DISRUPTED`不计入实际使用。
+- `actualUsageSeconds`只累计`CHECKED_IN`和`COMPLETED`从真实签到转换到完成时刻（使用中取服务端当前时刻）的区间，并裁剪到预约及查询区间；`DISRUPTED` 和 `CANCELLED` 不计入实际使用，主动取消也不计入签到率和违约率分母。
 - `utilizationRate = actualUsageSeconds / reservedDurationSeconds`；分母为0时返回`null`。
 - `byRoom`与`bySeat`按当前筛选结果计数，用于资源排行，不等同于物理容量占用百分比。
 

@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/m1/v1")
 public final class ReservationReadController {
+    @org.springframework.beans.factory.annotation.Value("${M1_INTEGRATION:false}")
+    private boolean integrated;
     private final DQueryClient d;
     private final ReservationStore store;
     private final ObjectProvider<ReservationWriteAccess> permit;
@@ -25,7 +27,7 @@ public final class ReservationReadController {
                 "canCreateDemoReservation",create&&access.stage().equals("PERSONAL_DEMO"),
                 "canCreateReservation",create&&access.stage().equals("PERSONAL"),
                 "canReadOwn",identity.permissions().contains(ReservationAccessPolicy.Action.READ_OWN.permission()),
-                "uncheckedSources",List.of("M2","M3"),"advanceMode",policy.advanceMode(),"advanceDays",policy.advanceDays(),"durationHours",policy.durationHours());
+                "uncheckedSources",integrated?List.of():List.of("M2","M3"),"advanceMode",policy.advanceMode(),"advanceDays",policy.advanceDays(),"durationHours",policy.durationHours());
     }
     @GetMapping("/reservations/{id}") public Map<String,Object> find(@PathVariable String id,HttpServletRequest request) {
         noParams(request);UUID uuid=uuid(id);var identity=d.call().identity(QueryController.session(request),ReservationAccessPolicy.Action.READ_OWN);

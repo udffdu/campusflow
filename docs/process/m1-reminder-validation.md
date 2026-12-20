@@ -63,3 +63,12 @@ bash scripts/start-m1-reminder-preview.sh --real-mail
 ## 与 CF-M1-010 的衔接
 
 开始后15分钟仍为`CONFIRMED`的预约现由CF-M1-010转为`NO_SHOW`；未发送的前置/迟到提醒被标记为不再适用，另生成唯一`RESERVATION_NO_SHOW`通知事实并沿用同一D站内信/邮件投递链路。取消、释放、一次违约和页面红色历史的实现与证据见[CF-M1-010验证记录](m1-no-show-validation.md)。真实SMTP限制不因复用链路而改变。
+
+## 2026-12-20 签到码随提醒发送
+
+本地 ReminderWorkerTest 四项通过，覆盖提前、迟到、未签到取消和跨午夜。重新打包 M1 并启动本地应用后，在隔离 PostgreSQL 环境执行以下检查。
+
+- `python scripts/check_m1_reminders.py` 通过。两次站内信与模拟 SMTP 邮件正文中的码均与教室展示接口一致，模拟邮件失败重试通过。
+- `python scripts/check_m1_reminders.py --no-show` 通过。未签到取消通知的站内信与模拟邮件不含签到码。
+
+没有向外部邮箱发信。本次未进行浏览器人工验收或远程 CI。

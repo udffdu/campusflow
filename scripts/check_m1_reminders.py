@@ -156,7 +156,7 @@ def main():
             env.update(M1_DATABASE_URL=database.command({'op':'connection'})['url'],M1_DATABASE_USER='postgres',M1_DATABASE_PASSWORD='')
             d=launch(stack,'platform',dport,env,logs);m1=start_jar(stack,env,mport,logs,'reminders')
             d_base=f'http://127.0.0.1:{dport}';m_base=f'http://127.0.0.1:{mport}'
-            _,_,resources=seed(d_base,password,many=False,student_email=student_email)
+            admin,_,resources=seed(d_base,password,many=False,student_email=student_email)
             student=BrowserHTTP(d_base);student.login('student',password)
             if args.preview:
                 web_env={k:v for k,v in os.environ.items() if not k.startswith(('PLATFORM_','M1_','SPRING_','DATABASE_','BOOTSTRAP_'))}
@@ -252,8 +252,9 @@ def main():
                 content=str(plain.get_content())
                 assert recipient==student_email and str(message['Subject']).startswith('预约已因未签到取消｜')
                 assert resources['room']['code'] in content and resources['seats'][0]['code'] in content
-                assert '释放座位' in content and '未签到违约' in content
+                assert '释放座位' in content and '未签到违约' in content and '签到码' not in content
                 inbox=wait_until(lambda:(lambda value:value if any(item['title'].startswith('预约已因未签到取消｜') for item in value['items']) else None)(student.request('/api/v1/notifications?size=20')[1]),8)
+                assert all('签到码' not in row['body'] for row in inbox['items'] if row['title'].startswith('预约已因未签到取消｜'))
                 assert sum(row['reservation_id']==reservation['id'] for row in json.loads(snapshot['reservation_violations']))==1
                 time.sleep(1);assert len(capture.parsed())==1
                 print('PASS CF-M1-010: atomic no-show cancellation, occupancy release fact, one violation and durable in-app/email notification',flush=True)
@@ -283,6 +284,9 @@ def main():
             assert any(item['title'].startswith('预约即将开始｜') for item in inbox['items'])
             assert any(item['title'].startswith('尚未签到｜') for item in inbox['items'])
             assert all(resources['room']['code'] in item['body'] and resources['seats'][0]['code'] in item['body'] and '时间：' in item['body'] for item in inbox['items'][:2])
+            display=admin.request('/api/m1/v1/rooms/'+resources['room']['id']+'/check-in-code',base=m_base)[1]
+            for body in contents+[item['body'] for item in inbox['items'][:2]]:
+                assert '签到码：'+display['code'] in body and '我的预约' in body
             snapshot=database.command({'op':'snapshot'});events=json.loads(snapshot['outbox_events'])
             reminders=[event for event in events if event['event_type'] in ('RESERVATION_START_REMINDER','RESERVATION_LATE_REMINDER')]
             assert len(reminders)==2 and all(event['status']=='DELIVERED' for event in reminders)

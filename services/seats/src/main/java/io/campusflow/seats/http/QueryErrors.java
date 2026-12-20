@@ -25,6 +25,8 @@ public final class QueryErrors {
                 case CHECK_IN_STATE_CONFLICT -> {status=409;message="当前预约状态不能签到";}
                 case CHECK_IN_TOO_EARLY -> {status=409;message="尚未到签到时间，请在预约开始前 20 分钟后再试";}
                 case CHECK_IN_DEADLINE_PASSED -> {status=409;message="已超过签到截止时间，预约已按未签到取消";}
+                case CANCEL_STATE_CONFLICT -> {status=409;message="仅待签到的预约可取消，已签到请使用退座";}
+                case CANCEL_TOO_LATE -> {status=409;message="预约已开始，不能取消";}
                 case LEAVE_SEAT_STATE_CONFLICT -> {status=409;message="当前预约未处于使用状态，不能退座";}
                 case CHECK_IN_CODE_INVALID -> {status=422;message="签到码无效，请核对教室和当日编码";}
                 case CHECK_IN_RATE_LIMITED -> {status=429;message="错误尝试过多，请稍后再试";}

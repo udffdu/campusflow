@@ -1,9 +1,10 @@
+import {tabId} from './tab'
 import { reactive } from 'vue'
 import { api, ApiError } from './api'
 import type { Identity } from './types'
 export const session = reactive({ user: null as Identity|null, ready: false, unread: 0 })
 const sessionChannel = typeof window !== 'undefined' && typeof window.BroadcastChannel === 'function'
-  ? new window.BroadcastChannel('campusflow-session') : undefined
+  ? new window.BroadcastChannel('campusflow-session-'+tabId) : undefined
 const sessionListeners = new Set<() => void>()
 sessionChannel?.addEventListener('message', event => {
   if (event.data?.type === 'session-changed') sessionListeners.forEach(listener => listener())

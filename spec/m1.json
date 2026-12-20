@@ -67,6 +67,7 @@
       ],
       "confirmed_by": "leafwhisper286",
       "confirmed_at": "2026-10-28",
+      "local_extension": {"status": "CANCELLED", "from": "CONFIRMED", "before_start_only": true, "review": "pending"},
       "b_personally_approved": false
     }
   },

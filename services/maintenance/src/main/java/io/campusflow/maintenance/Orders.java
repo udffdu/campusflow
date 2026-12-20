@@ -57,6 +57,7 @@ public class Orders {
         var rows=db.query("select * from work_orders where reporter_id=? and id=?",this::map,reporter,id);
         if(rows.isEmpty()) throw new Failure(404,"NOT_FOUND");
         var result=rows.getFirst();
+        MaintenanceSync.annotate(db,result);
         result.put("history",history.forOrder(id));
         return result;
     }

@@ -54,7 +54,7 @@ ResourceCreate：`{type,parentId,code,name,departmentId,capacity,features:[],ope
 - SEAT.features中的精确标记POWER_OUTLET表示已确认有插座。非SEAT不接受该保留标记；其他自由文本仍可保留。教室属性和“电源”等历史文本不自动转换或继承，未标记座位不列入“有插座”筛选。
 - 新增权限seats.availability.read、seats.reservations.create、seats.reservations.read.own，分别用于查询、创建本人预约和本人历史。均可授予自定义角色；新增受保护的内置SEAT_USER角色含三项权限。没有为任何已有账号或ADMIN/MEMBER自动赋权，管理员应在用户既有角色上显式附加SEAT_USER或适当自定义角色。
 - 当前M1内部规则要求权限与预约范围同时通过，个人预约对ADMIN不设院系豁免；CAMPUS允许有业务权限的跨院系用户。read-own不等于读取他人历史或B的运营查询权限。D既有authorization的管理员管理范围例外保持原样，调用方仍需执行M1业务范围判断。
-- V5登记`seats.operations.read`供CF-M1-011只读运营查询使用。该权限可授予自定义角色，但不自动加入ADMIN、MEMBER、SEAT_USER或任何已有用户；D只返回当前身份和院系，M1仍必须限制资源范围且不得据权限返回学生身份。
+- V5登记`seats.operations.read`供CF-M1-011只读运营查询使用。V8 增加内置角色 `SEAT_OPERATIONS`（运营管理员），仅持有该权限，不自动分配给用户。该权限可授予自定义角色，但不自动加入ADMIN、MEMBER、SEAT_USER或任何已有用户；D只返回当前身份和院系，M1仍必须限制资源范围且不得据权限返回学生身份。
 
 这些字段/权限已实现于本分支，不表示全组评审、远程CI或部署完成。V1/V2保持不变；预约元数据使用V3，邮件扩展使用V4，运营权限使用`V5__seat_operations_permission.sql`。
 
