@@ -14,6 +14,10 @@ import Modal from './components/Modal.vue'
 const route = useRoute(); const router = useRouter(); const menuOpen = ref(false)
 const passwordOpen = ref(false); const currentPassword = ref(''); const newPassword = ref(''); const error = ref(''); const busy = ref(false)
 const navigation = computed(() => [
+  {path:'/repairs',name:'我的维修任务',icon:'audit',show:can('maintenance.repair')},
+  {path:'/maintenance-management',name:'管理工单',icon:'audit',show:can('maintenance.read.scope')},
+  {path:'/maintenance/new',name:'故障报修',icon:'space',show:can('maintenance.report')},
+  {path:'/maintenance',name:'本人报修',icon:'audit',show:can('maintenance.read.own')},
   {path:'/',name:'工作台',icon:'grid',show:true}, {path:'/resources',name:'空间资源',icon:'space',show:can('spaces.read')},
   {path:'/room-applications',name:'教室申请',icon:'space',show:can('rooms.read')},
   {path:'/seat-query',name:'座位查询',icon:'chair',show:can('seats.availability.read')},

@@ -1,4 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import MyRepairsView from './views/MyRepairsView.vue'
+import ManagementView from './views/ManagementView.vue'
+import ReportView from './views/ReportView.vue'
+import MyReportsView from './views/MyReportsView.vue'
 import { can, landingPath, loadSession, onSessionChange, refreshUnread, session } from './session'
 import SeatQueryView from './views/SeatQueryView.vue'
 import MyReservationsView from './views/MyReservationsView.vue'
@@ -15,6 +19,13 @@ import RoomCheckInDisplayView from './views/RoomCheckInDisplayView.vue'
 import SeatUsageView from './views/SeatUsageView.vue'
 import OperationsDashboardView from './views/OperationsDashboardView.vue'
 export const router = createRouter({ history: createWebHistory(), routes: [
+  {path:'/repairs',component:MyRepairsView,meta:{title:'我的维修任务',permission:'maintenance.repair'}},
+  {path:'/repairs/:id',component:MyRepairsView,meta:{title:'维修工单详情',permission:'maintenance.repair'}},
+  {path:'/maintenance-management',component:ManagementView,meta:{title:'管理工单',permission:'maintenance.read.scope'}},
+  {path:'/maintenance-management/:id',component:ManagementView,meta:{title:'管理工单详情',permission:'maintenance.read.scope'}},
+  {path:'/maintenance/new',component:ReportView,meta:{title:'故障报修',permission:'maintenance.report'}},
+  {path:'/maintenance',component:MyReportsView,meta:{title:'本人报修',permission:'maintenance.read.own'}},
+  {path:'/maintenance/:id',component:MyReportsView,meta:{title:'报修详情',permission:'maintenance.read.own'}},
   {path:'/login', component:LoginView, meta:{title:'登录'}},
   {path:'/', component:OverviewView, meta:{title:'工作台'}},
   {path:'/room-applications',component:RoomsView,meta:{title:'教室申请',permission:'rooms.read'}},

@@ -1,6 +1,6 @@
 {
   "register_status": "partial_draft",
-  "coverage_note": "已登记 D、M1、M2、集成与工程要求。M1 个人预约及生命周期、M2 申请审批已实现并具备验证入口；真实 SMTP、M1 整室占用与 M2/M3 完整联调仍未验收。M3 全量需求待补充，不宣称全组基线已冻结。",
+  "coverage_note": "已登记 D、M1、M2、集成与工程要求。M1 个人预约及生命周期、M2 申请审批已实现并具备验证入口；真实 SMTP、M1 整室占用与 M2/M3 完整联调仍未验收。M3 全量需求待补充，不宣称全组基线已冻结。M3六阶段按最终规则重建并获用户内部验收；真实D联调、外部评审及后续维修未完成。",
   "requirements": [
     {
       "id": "CF-M2-001",
@@ -309,6 +309,179 @@
         "apps/web/src/components/NotificationToastHost.test.ts",
         "docs/process/d-validation.md"
       ]
+    },
+    {
+      "id": "CF-M3-001",
+      "module": "M3",
+      "title": "故障上报",
+      "baseline_status": "proposed",
+      "status": "implemented",
+      "acceptance": [
+        "授权登录用户为有效 ROOM 上报故障，生成唯一工单号并记录真实报修人、房间来源和待派单状态",
+        "无效会话、越权、无效房间及非法类型或描述被拒绝且无业务数据落库；具体字段限制见 docs/requirements/m3.md 待评审规则",
+        "相同幂等键同内容重试返回同一工单，不同内容冲突；创建、历史和待发送事件原子提交"
+      ],
+      "progress_note": "1A/1B内部重建已由用户验收并本地提交0be6fc9/2459c2a。真实D联调仍未完成，baseline保持proposed。",
+      "implementation": [
+        "services/maintenance/src/main",
+        "docs/requirements/m3-reporting-decisions.md",
+        "apps/web/src/maintenance.ts",
+        "apps/web/src/views/ReportView.vue"
+      ],
+      "verification": [
+        "services/maintenance/src/test/java/io/campusflow/maintenance/ReportingTest.java",
+        "docs/process/M3/m3-rebuild-task1a-validation.md",
+        "apps/web/src/components/MaintenanceViews.test.ts",
+        "apps/web/src/maintenance.test.ts",
+        "docs/process/M3/m3-rebuild-task1b-validation.md"
+      ]
+    },
+    {
+      "id": "CF-M3-002",
+      "module": "M3",
+      "title": "工单查询与数据范围",
+      "baseline_status": "proposed",
+      "status": "implemented",
+      "acceptance": [
+        "报修人仅能分页查询本人记录和详情，管理员仅查询授权范围，列表统计也不得泄露其他范围数据",
+        "猜测他人工单 ID、修改筛选或分页不能越权；失效或停用账号被拒绝",
+        "查询不泄露凭据或未授权用户资料，房间停用不删除历史工单；覆盖 docs/requirements/m3.md 中 R02 验收场景"
+      ],
+      "progress_note": "六阶段重建已获用户内部验收；最终31后端/36前端测试通过。真实D与外部评审未完成，baseline仍proposed，不将整体需求标accepted。",
+      "implementation": [
+        "services/maintenance/src/main",
+        "docs/requirements/m3-reporting-decisions.md",
+        "apps/web/src/maintenance.ts",
+        "apps/web/src/views/MyReportsView.vue",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/Management.java",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/ManagementApi.java",
+        "apps/web/src/views/ManagementView.vue",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/WorkOrderHistory.java",
+        "apps/web/src/components/WorkOrderHistory.vue"
+      ],
+      "verification": [
+        "services/maintenance/src/test/java/io/campusflow/maintenance/ReportingTest.java",
+        "docs/process/M3/m3-rebuild-task1a-validation.md",
+        "apps/web/src/components/MaintenanceViews.test.ts",
+        "apps/web/src/maintenance.test.ts",
+        "docs/process/M3/m3-rebuild-task1b-validation.md",
+        "apps/web/src/components/ManagementView.test.ts",
+        "docs/process/M3/m3-rebuild-management-task1-validation.md",
+        "docs/process/M3/m3-rebuild-history-task4-validation.md",
+        "apps/web/src/components/WorkOrderHistory.test.ts"
+      ]
+    },
+    {
+      "id": "CF-M3-003",
+      "module": "M3",
+      "title": "管理员派单",
+      "baseline_status": "proposed",
+      "status": "in_progress",
+      "acceptance": [
+        "具有派单业务权限且覆盖工单范围的管理员，只能向有效合资格且范围匹配的维修人员派单；资格接口待 D 评审",
+        "派单原子记录人员、真实操作者、时间、状态历史和版本；无权限、非法状态、过期版本均拒绝",
+        "同键同内容重放不重复生效，同键不同内容冲突；同版本并发派给不同人员只有一个成功且不能错误覆盖",
+        "通知和审计待发送事件随派单事务保存，D 故障不撤销业务结果，重试保持 eventId；覆盖文档 R03 场景"
+      ],
+      "implementation": [
+        "services/maintenance/src/main/java/io/campusflow/maintenance/CandidatesApi.java",
+        "apps/web/src/components/CandidatePicker.vue",
+        "contracts/m3-candidate-port.md",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/Dispatch.java",
+        "services/maintenance/src/main/resources/db/migration/V2__dispatch.sql",
+        "apps/web/src/components/DispatchPanel.vue",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/WorkOrderHistory.java",
+        "apps/web/src/components/WorkOrderHistory.vue"
+      ],
+      "verification": [
+        "services/maintenance/src/test/java/io/campusflow/maintenance/ReportingTest.java",
+        "apps/web/src/components/CandidatePicker.test.ts",
+        "docs/process/M3/m3-rebuild-candidates-task2-validation.md",
+        "docs/process/M3/m3-rebuild-dispatch-task3-validation.md",
+        "apps/web/src/components/DispatchPanel.test.ts",
+        "services/maintenance/src/test/java/io/campusflow/maintenance/EligibilityGuardTest.java",
+        "docs/process/M3/m3-rebuild-history-task4-validation.md",
+        "apps/web/src/components/WorkOrderHistory.test.ts"
+      ],
+      "progress_note": "六阶段重建已获用户内部验收；最终31后端/36前端测试通过。真实D与外部评审未完成，baseline仍proposed，不将整体需求标accepted。"
+    },
+    {
+      "id": "CF-M3-004",
+      "module": "M3",
+      "title": "本人维修任务与维修处理",
+      "baseline_status": "proposed",
+      "status": "implemented",
+      "acceptance": [
+        "维修人员仅能查询本人被指派工单，列表 total 与详情同样隔离",
+        "仅被派且获权人员从 ASSIGNED 开始维修并从 IN_PROGRESS 提交非空完工说明",
+        "非法流转、旧版本及并发竞争拒绝；同键重放不重复历史或待发事件"
+      ],
+      "implementation": [
+        "services/maintenance/src/main/java/io/campusflow/maintenance/Lifecycle.java",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/LifecycleApi.java",
+        "services/maintenance/src/main/resources/db/migration/V4__repair_lifecycle.sql",
+        "apps/web/src/components/RepairActions.vue",
+        "contracts/m3-repair-api.md"
+      ],
+      "verification": [
+        "services/maintenance/src/test/java/io/campusflow/maintenance/ReportingTest.java",
+        "apps/web/src/components/RepairActions.test.ts",
+        "docs/process/M3/m3-b-first-review-validation.md"
+      ],
+      "progress_note": "B 首次 Review 内部实现，待人工验收及 A/schema、D/M1 外部评审；入口默认关闭。"
+    },
+    {
+      "id": "CF-M3-005",
+      "module": "M3",
+      "title": "报修人完工验收与返修",
+      "baseline_status": "proposed",
+      "status": "implemented",
+      "acceptance": [
+        "仅获验收权限的报修人可验收待验收工单，维修人不能自验",
+        "验收驳回需要原因并回到维修中，返修与完工不解除限制",
+        "验收通过进入 COMPLETED，仅排队解除本工单限制，不冒称 M1 已确认"
+      ],
+      "implementation": [
+        "services/maintenance/src/main/java/io/campusflow/maintenance/Lifecycle.java",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/LifecycleApi.java",
+        "services/maintenance/src/main/resources/db/migration/V4__repair_lifecycle.sql",
+        "apps/web/src/components/RepairActions.vue",
+        "contracts/m3-repair-api.md"
+      ],
+      "verification": [
+        "services/maintenance/src/test/java/io/campusflow/maintenance/ReportingTest.java",
+        "apps/web/src/components/RepairActions.test.ts",
+        "docs/process/M3/m3-b-first-review-validation.md"
+      ],
+      "progress_note": "B 首次 Review 内部实现，待人工验收及 A/schema、D/M1 外部评审；入口默认关闭。"
+    },
+    {
+      "id": "CF-M3-006",
+      "module": "M3",
+      "title": "超时升级",
+      "baseline_status": "proposed",
+      "status": "planned",
+      "acceptance": [
+        "需冻结计时起点、阈值、接收人和返修轮次规则",
+        "按工单阶段轮次去重，重启重扫不重复升级，权限与通知故障可追溯"
+      ],
+      "implementation": [],
+      "verification": [],
+      "progress_note": "保留后续需求；未实现，规则待确认。"
+    },
+    {
+      "id": "CF-M3-007",
+      "module": "M3",
+      "title": "完工评价",
+      "baseline_status": "proposed",
+      "status": "planned",
+      "acceptance": [
+        "需确认评分与文字范围、评价次数和修改策略",
+        "仅授权报修人对已完成工单评价；越权及重复评价按确认规则拒绝"
+      ],
+      "implementation": [],
+      "verification": [],
+      "progress_note": "保留后续需求；未实现，规则待确认。"
     },
     {
       "id": "CF-M1-001",
