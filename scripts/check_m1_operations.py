@@ -42,8 +42,7 @@ def main():
         d=launch(stack,'platform',dport,env,logs);m1=start_jar(stack,env,mport,logs,'operations')
         d_base=f'http://127.0.0.1:{dport}';m_base=f'http://127.0.0.1:{mport}'
         admin,users,resources=seed(d_base,password,many=False)
-        admin.request('/api/v1/roles','POST',dict(code='SEAT_OPERATOR',name='座位预约运营',permissions=['seats.operations.read']),201)
-        operator=admin.request('/api/v1/users','POST',dict(username='operator',displayName='本地运营人员',email='operator@example.invalid',departmentId=DEPT,roles=['MEMBER','SEAT_OPERATOR'],password=password),201)[1]
+        operator=admin.request('/api/v1/users','POST',dict(username='operator',displayName='本地运营人员',email='operator@example.invalid',departmentId=DEPT,roles=['SEAT_OPERATIONS'],password=password),201)[1]
         fixture=database.command({'op':'seedOperations','seatIds':[seat['id'] for seat in resources['seats']],
                                   'roomId':resources['room']['id'],'outsideRoomId':resources['cross']['id'],'outsideSeatId':resources['crossSeat']['id']})
         browser=BrowserHTTP(d_base);identity=browser.login('operator',password)
@@ -69,6 +68,10 @@ def main():
         def check(name,action):action();completed.append(name);print('PASS '+name,flush=True)
         check('missing session -> 401',lambda:BrowserHTTP(m_base).request(path(),status=401))
         check('ordinary reservation user -> 403',lambda:student.request(path(),base=m_base,status=403))
+        check('system administrator without operations role -> 403',lambda:admin.request(path(),base=m_base,status=403))
+        manager=BrowserHTTP(d_base)
+        manager.login('manager',password)
+        check('space manager without operations role -> 403',lambda:manager.request(path(),base=m_base,status=403))
         first=browser.request(path(),base=m_base)[1]
         def aggregate_contract():
             assert first['total']==fixture['expectedScopedTotal']==5

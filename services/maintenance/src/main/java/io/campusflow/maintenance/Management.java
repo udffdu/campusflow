@@ -37,6 +37,6 @@ public class Management {
         List<Object> args=new ArrayList<>();String where=scope(actor,args);args.add(id);
         var rows=db.query("select id,room_id,fault_type,description,status,created_at,assignee_id,dispatcher_id,assigned_at,updated_at,version from work_orders where "+where+" and id=?",this::row,args.toArray());
         if(rows.isEmpty()) throw new Failure(404,"NOT_FOUND");
-        var result=rows.getFirst();result.put("history",history.forOrder(id));return result;
+        var result=rows.getFirst();MaintenanceSync.annotate(db,result);result.put("history",history.forOrder(id));return result;
     }
 }

@@ -218,6 +218,11 @@ class PlatformIntegrationTest {
         String id=node(internal("/email-notifications",input,M1).andExpect(status().isAccepted())).get("id").asText();
         internal("/email-notifications",input,M1).andExpect(status().isAccepted()).andExpect(jsonPath("$.id").value(id));
         assertThat(db.queryForObject("select count(*) from email_notification_tasks",Integer.class)).isEqualTo(1);
+        // PostgreSQL sets the initial due time. The worker uses the JVM clock.
+        var due=db.queryForObject("select next_attempt_at from email_notification_tasks where id=?",
+                java.sql.Timestamp.class,UUID.fromString(id)).toInstant();
+        org.awaitility.Awaitility.await().pollDelay(java.time.Duration.ZERO)
+                .atMost(java.time.Duration.ofSeconds(2)).until(()->!java.time.Instant.now().isBefore(due));
         emailWorker.deliver();
         org.mockito.Mockito.verify(mail).send(UUID.fromString(id),"mail-recipient@example.invalid",input.title(),input.body());
         assertThat(db.queryForObject("select status from email_notification_tasks where id=?",String.class,UUID.fromString(id))).isEqualTo("DELIVERED");
@@ -337,10 +342,10 @@ class PlatformIntegrationTest {
         assertThatThrownBy(()->db.update("delete from audit_events where id=?",UUID.fromString(id))).isInstanceOf(DataAccessException.class);
     }
     @Test void migrationsCanReplayWithoutChangingAppliedHistory() {
-        assertThat(flyway.info().applied()).hasSize(7);assertThat(flyway.migrate().migrationsExecuted).isZero();
+        assertThat(flyway.info().applied()).hasSize(9);assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
     @Test void bothSeatAndRoomBuiltinRolesRemainProtected()throws Exception{
-        for(String role:List.of("SEAT_USER","ROOM_APPLICANT","ROOM_REVIEWER","ROOM_APPROVER")){
+        for(String role:List.of("SEAT_USER","SEAT_OPERATIONS","ROOM_APPLICANT","ROOM_REVIEWER","ROOM_APPROVER")){
             assertThat(db.queryForObject("select count(*) from roles where code=?",Integer.class,role)).isEqualTo(1);
             json(put("/api/v1/roles/"+role),new RoleWrite(role,"overwrite",Set.of("spaces.read")),admin)
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("BUILTIN_ROLE"));
@@ -389,7 +394,23 @@ class PlatformIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.allowed").value(false));
     }
 
-    @Test void seatOperationsPermissionRequiresAnExplicitCustomRoleAndAppliesImmediately() throws Exception {
+    @Test void seatOperationsRoleOnlyReadsDepartmentStatisticsAndRequiresExplicitAssignment() throws Exception {
+        assertThat(db.queryForList("select permission from role_permissions where role_code='SEAT_OPERATIONS'",String.class))
+                .containsExactly("seats.operations.read");
+        UUID id=seed("statistics",EIE,"SPACE_MANAGER");
+        Cookie user=login("statistics");
+        var request=Map.of("sessionToken",user.getValue(),"permission","seats.operations.read");
+        internal("/authorization",request,M1).andExpect(status().isOk()).andExpect(jsonPath("$.allowed").value(false));
+        json(put("/api/v1/users/"+id),new UserUpdate("statistics",EIE,Set.of("SEAT_OPERATIONS"),true),admin)
+                .andExpect(status().isOk());
+        internal("/authorization",request,M1).andExpect(status().isOk()).andExpect(jsonPath("$.allowed").value(true));
+        assertThat(identities.findSession(user.getValue()).orElseThrow().permissions()).containsExactly("seats.operations.read");
+        json(put("/api/v1/users/"+id),new UserUpdate("statistics",EIE,Set.of("MEMBER"),true),admin)
+                .andExpect(status().isOk());
+        internal("/authorization",request,M1).andExpect(status().isOk()).andExpect(jsonPath("$.allowed").value(false));
+    }
+
+    @Test void customOperationsPermissionAlsoAppliesImmediately() throws Exception {
         UUID id=seed("seat-operator",EIE,"MEMBER");Cookie user=login("seat-operator");
         for(Cookie session:List.of(user,admin)) {
             internal("/authorization",Map.of("sessionToken",session.getValue(),"permission","seats.operations.read"),M1)
@@ -471,7 +492,7 @@ class PlatformIntegrationTest {
             legacy.update("insert into user_roles values(?,'MEMBER')",user);
             long version=legacy.queryForObject("select version from resources where id=?",Long.class,room);
             var upgraded=Flyway.configure().dataSource(dataSource).schemas(schema).defaultSchema(schema).load();
-            assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(5);
+            assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(7);
             assertThat(upgraded.migrate().migrationsExecuted).isZero();
             assertThat(legacy.queryForObject("select booking_scope from resources where id=?",String.class,room)).isEqualTo("DEPARTMENT");
             assertThat(legacy.queryForObject("select version from resources where id=?",Long.class,room)).isGreaterThan(version);

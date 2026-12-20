@@ -4,7 +4,7 @@
 
 ## 安全与配置
 
-普通 M1 写入口启用时，除[个人预约配置](m1-personal-api.md)外还必须提供 `M1_CHECKIN_SECRET`：至少 32 个随机字节的 Base64，不能与 `M1_CSRF_SECRET` 或 `M1_SERVICE_KEY` 复用。多实例必须使用同一值，轮换会立即改变当日所有教室码。密钥和动态码不写数据库、不进入日志、事件或错误响应。
+普通 M1 写入口启用时，除[个人预约配置](m1-personal-api.md)外还必须提供 `M1_CHECKIN_SECRET`：至少 32 个随机字节的 Base64，不能与 `M1_CSRF_SECRET` 或 `M1_SERVICE_KEY` 复用。多实例必须使用同一值，轮换会立即改变当日所有教室码。密钥仅由 M1 使用。M1 不将动态码写入业务表或 outbox。投递签到提醒时，D 会在预约本人的站内信及邮件任务正文中保存动态码，见[提醒契约](m1-reminder-api.md)。不得在日志或错误响应中输出密钥和动态码。
 
 签到码使用 HMAC-SHA256 从独立密钥、稳定教室 UUID、版本化用途域和上海日期派生为 6 位数字。日期固定按 `Asia/Shanghai`，每天 00:00 轮换；错误教室和错误日期得到不同编码。教室码响应带 `Cache-Control: no-store`。
 

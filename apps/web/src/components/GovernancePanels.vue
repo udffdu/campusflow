@@ -8,7 +8,7 @@ const props=defineProps<{roles:Role[];departments:Department[]}>();const emit=de
 const roleOpen=ref(false);const departmentOpen=ref(false);const editing=ref(false);const busy=ref(false);const error=ref('');const departmentId=ref('')
 const permissionOptions=ref<{code:string;name:string;globalOnly:boolean}[]>([])
 const roleForm=ref({code:'',name:'',permissions:['spaces.read']});const depForm=ref({code:'',name:''})
-const builtin=(code:string)=>['ADMIN','SPACE_MANAGER','AUDITOR','MEMBER','SEAT_USER'].includes(code)
+const builtin=(code:string)=>['ADMIN','SPACE_MANAGER','AUDITOR','MEMBER','SEAT_USER','SEAT_OPERATIONS','ROOM_APPLICANT','ROOM_REVIEWER','ROOM_APPROVER','REPORTER','DISPATCHER','REPAIRER'].includes(code)
 onMounted(async()=>{try{permissionOptions.value=await api('/permissions')}catch(e){error.value=message(e)}})
 function showRole(role?:Role){editing.value=!!role;roleForm.value=role?{code:role.code,name:role.name,permissions:[...role.permissions]}:{code:'',name:'',permissions:['spaces.read']};error.value='';roleOpen.value=true}
 function showDepartment(dep?:Department){departmentId.value=dep?.id??'';depForm.value=dep?{code:dep.code,name:dep.name}:{code:'',name:''};error.value='';departmentOpen.value=true}

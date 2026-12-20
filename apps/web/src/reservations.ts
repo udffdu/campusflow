@@ -1,3 +1,4 @@
+import {tabFetch} from './tab'
 import {ApiError} from './api'
 import {m1Get} from './m1Api'
 import type {QueryRoom} from './m1Api'
@@ -10,7 +11,7 @@ export interface ReservationHistoryItem extends OwnReservation {checkedInAt:stri
 export interface UsageSession extends OwnReservation {checkedInAt:string;completedAt:string|null;serverTime:string;idempotent?:boolean}
 export interface Capabilities {stage:string;canCreateDemoReservation:boolean;canCreateReservation?:boolean;uncheckedSources?:string[];advanceMode?:string;advanceDays?:number;durationHours?:number;canReadOwn:boolean;productionReady:false}
 export interface RoomCheckInCode {roomId:string;roomCode:string;roomName:string;code:string;validDate:string;expiresAt:string;timeZone:'Asia/Shanghai'}
-export type ReservationStatus='CONFIRMED'|'CHECKED_IN'|'COMPLETED'|'NO_SHOW'|'DISRUPTED'
+export type ReservationStatus='CONFIRMED'|'CHECKED_IN'|'COMPLETED'|'NO_SHOW'|'DISRUPTED'|'CANCELLED'
 export function shanghaiDateRange(fromDate:string,toDate:string):{from:string;to:string}{
   const start=dateParts(fromDate),end=dateParts(toDate)
   const from=Date.UTC(start.year,start.month-1,start.day)-8*60*60*1000
@@ -30,7 +31,7 @@ export function pendingFor(userId:string):PendingReservation|undefined {
   try{const p=JSON.parse(sessionStorage.getItem(prefix+userId)??'null');if(p?.userId===userId&&typeof p.key==='string'&&p.intent&&['roomId','seatId','startAt','endAt'].every(k=>typeof p.intent[k]==='string'))return p}catch{}
 }
 export function savePending(p:PendingReservation){sessionStorage.setItem(prefix+p.userId,JSON.stringify(p))}
-export function validOwnReservation(value:unknown):value is OwnReservation {const v=value as OwnReservation;return !!v&&typeof v.id==='string'&&!!v.id&&typeof v.seatId==='string'&&typeof v.roomId==='string'&&Number.isFinite(Date.parse(v.startAt))&&Number.isFinite(Date.parse(v.endAt))&&['CONFIRMED','CHECKED_IN','COMPLETED','NO_SHOW','DISRUPTED'].includes(v.status)&&v.version>0&&v.resourceVersion>0&&['PERSONAL_DEMO','PERSONAL'].includes(v.stage)&&v.productionReady===false}
+export function validOwnReservation(value:unknown):value is OwnReservation {const v=value as OwnReservation;return !!v&&typeof v.id==='string'&&!!v.id&&typeof v.seatId==='string'&&typeof v.roomId==='string'&&Number.isFinite(Date.parse(v.startAt))&&Number.isFinite(Date.parse(v.endAt))&&['CONFIRMED','CHECKED_IN','COMPLETED','NO_SHOW','DISRUPTED','CANCELLED'].includes(v.status)&&v.version>0&&v.resourceVersion>0&&['PERSONAL_DEMO','PERSONAL'].includes(v.stage)&&v.productionReady===false}
 export function validReservationHistoryItem(value:unknown):value is ReservationHistoryItem {
   const v=value as ReservationHistoryItem
   return validOwnReservation(v)&&(v.checkedInAt===null||Number.isFinite(Date.parse(v.checkedInAt)))
@@ -46,7 +47,7 @@ window.addEventListener('session-expired',clearPendingReservations)
 export async function submitReservation(p:PendingReservation):Promise<OwnReservation>{
   const csrf=await m1Get<{token:string;headerName:string}>('/csrf')
   let response:Response
-  try{response=await fetch('/api/m1/v1/reservations',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-M1-CSRF-Token':csrf.token,'Idempotency-Key':p.key},body:JSON.stringify(p.intent)})}
+  try{response=await tabFetch('/api/m1/v1/reservations',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-M1-CSRF-Token':csrf.token,'Idempotency-Key':p.key},body:JSON.stringify(p.intent)})}
   catch{throw new ApiError(0,'RESULT_UNKNOWN','尚未确认提交结果，请保留原请求并查询结果或重试')}
   if(!response.ok){const error=await response.json().catch(()=>({}));if(response.status===401)window.dispatchEvent(new Event('session-expired'));throw new ApiError(response.status,error.code??'RESULT_UNKNOWN',error.message??'尚未确认提交结果，请保留原请求重试',error.requestId)}
   try{const value=await response.json();if(!validOwnReservation(value))throw new Error('incomplete response');return value}catch{throw new ApiError(0,'RESULT_UNKNOWN','响应未完整收到，请使用原请求恢复结果')}
@@ -55,7 +56,7 @@ export async function checkInReservation(id:string,code:string):Promise<UsageSes
   if(!/^[0-9]{6}$/.test(code))throw new ApiError(0,'CHECK_IN_CODE_INVALID','请输入 6 位数字签到码')
   const csrf=await m1Get<{token:string;headerName:string}>('/csrf')
   let response:Response
-  try{response=await fetch(`/api/m1/v1/reservations/${encodeURIComponent(id)}/check-in`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-M1-CSRF-Token':csrf.token},body:JSON.stringify({code})})}
+  try{response=await tabFetch(`/api/m1/v1/reservations/${encodeURIComponent(id)}/check-in`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-M1-CSRF-Token':csrf.token},body:JSON.stringify({code})})}
   catch{throw new ApiError(0,'NETWORK','签到服务连接失败，请保留签到码并重试')}
   if(!response.ok){const error=await response.json().catch(()=>({}));if(response.status===401)window.dispatchEvent(new Event('session-expired'));throw new ApiError(response.status,error.code??'CHECK_IN_FAILED',error.message??'签到失败，请稍后重试',error.requestId)}
   const value=await response.json().catch(()=>null)
@@ -67,10 +68,26 @@ export async function usageSession(id:string):Promise<UsageSession>{
   if(!validUsageSession(value))throw new ApiError(0,'RESULT_UNKNOWN','使用状态响应不完整，请刷新后重试')
   return value
 }
+export async function cancelReservation(id:string):Promise<void>{
+  const csrf=await m1Get<{token:string}>('/csrf')
+  let response:Response
+  try{
+    response=await tabFetch(`/api/m1/v1/reservations/${encodeURIComponent(id)}/cancel`,{
+      method:'POST',credentials:'same-origin',headers:{'X-M1-CSRF-Token':csrf.token}
+    })
+  }catch{throw new ApiError(0,'NETWORK','取消结果未知，请刷新列表确认')}
+  const result=await response.json().catch(()=>null)
+  if(!response.ok){
+    if(response.status===401)window.dispatchEvent(new Event('session-expired'))
+    throw new ApiError(response.status,result?.code??'CANCEL_FAILED',result?.message??'取消失败，请刷新列表确认',result?.requestId)
+  }
+  if(!validOwnReservation(result)||result.id!==id||result.status!=='CANCELLED')
+    throw new ApiError(0,'RESULT_UNKNOWN','取消结果未知，请刷新列表确认')
+}
 export async function leaveSeat(id:string):Promise<UsageSession>{
   const csrf=await m1Get<{token:string;headerName:string}>('/csrf')
   let response:Response
-  try{response=await fetch(`/api/m1/v1/reservations/${encodeURIComponent(id)}/leave-seat`,{method:'POST',credentials:'same-origin',headers:{'X-M1-CSRF-Token':csrf.token}})}
+  try{response=await tabFetch(`/api/m1/v1/reservations/${encodeURIComponent(id)}/leave-seat`,{method:'POST',credentials:'same-origin',headers:{'X-M1-CSRF-Token':csrf.token}})}
   catch{throw new ApiError(0,'NETWORK','退座服务连接失败，请刷新使用状态确认后重试')}
   if(!response.ok){const error=await response.json().catch(()=>({}));if(response.status===401)window.dispatchEvent(new Event('session-expired'));throw new ApiError(response.status,error.code??'LEAVE_SEAT_FAILED',error.message??'退座失败，请稍后重试',error.requestId)}
   const value=await response.json().catch(()=>null)

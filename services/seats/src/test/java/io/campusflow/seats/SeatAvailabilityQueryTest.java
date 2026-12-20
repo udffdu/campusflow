@@ -77,7 +77,7 @@ class SeatAvailabilityQueryTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"CONFIRMED,true", "CHECKED_IN,true", "COMPLETED,false", "NO_SHOW,false", "DISRUPTED,false"})
+    @CsvSource({"CONFIRMED,true", "CHECKED_IN,true", "COMPLETED,false", "NO_SHOW,false", "DISRUPTED,false", "CANCELLED,false"})
     void occupancyReadsAllFiveStatusFixtures(String status, boolean blocks) {
         var record = reserve(UUID.randomUUID(), roomId, seatId, "09:00", "11:00");
         // Test fixtures only; production state transition APIs are not implemented here.

@@ -1,0 +1,142 @@
+name: campusflow-stack
+
+x-passwords: &databases
+  PLATFORM_PASSWORD: ${PLATFORM_PASSWORD:?Generate stack credentials}
+  SEATS_PASSWORD: ${SEATS_PASSWORD:?Generate stack credentials}
+  ROOMS_PASSWORD: ${ROOMS_PASSWORD:?Generate stack credentials}
+  MAINTENANCE_PASSWORD: ${MAINTENANCE_PASSWORD:?Generate stack credentials}
+
+x-app: &app
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:17.11-alpine
+    restart: unless-stopped
+    environment:
+      <<: *databases
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate stack credentials}
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./init.sh:/docker-entrypoint-initdb.d/10-campusflow.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
+      interval: 5s
+      retries: 30
+      timeout: 4s
+
+  platform:
+    <<: *app
+    build: ../../services/platform
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/cf_platform
+      DATABASE_USER: cf_platform
+      DATABASE_PASSWORD: ${PLATFORM_PASSWORD}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Generate stack credentials}
+      COOKIE_SECURE: "false"
+      M1_SERVICE_KEY: ${M1_SERVICE_KEY:?Generate stack credentials}
+      M2_SERVICE_KEY: ${M2_SERVICE_KEY:?Generate stack credentials}
+      M3_SERVICE_KEY: ${M3_SERVICE_KEY:?Generate stack credentials}
+      PLATFORM_MAIL_ENABLED: ${PLATFORM_MAIL_ENABLED:-false}
+      PLATFORM_SMTP_HOST: ${PLATFORM_SMTP_HOST:-}
+      PLATFORM_SMTP_PORT: ${PLATFORM_SMTP_PORT:-587}
+      PLATFORM_SMTP_USERNAME: ${PLATFORM_SMTP_USERNAME:-}
+      PLATFORM_SMTP_PASSWORD: ${PLATFORM_SMTP_PASSWORD:-}
+      PLATFORM_MAIL_FROM: ${PLATFORM_MAIL_FROM:-}
+      PLATFORM_SMTP_STARTTLS: ${PLATFORM_SMTP_STARTTLS:-true}
+      PLATFORM_SMTP_SSL: ${PLATFORM_SMTP_SSL:-false}
+
+  seats:
+    <<: *app
+    build: ../../services/seats
+    environment:
+      M1_ADDRESS: 0.0.0.0
+      M1_DATABASE_URL: jdbc:postgresql://db:5432/cf_seats
+      M1_DATABASE_USER: cf_seats
+      M1_DATABASE_PASSWORD: ${SEATS_PASSWORD}
+      M1_D_BASE_URL: http://platform:8080
+      M1_SERVICE_KEY: ${M1_SERVICE_KEY}
+      M1_CSRF_SECRET: ${M1_CSRF_SECRET:?Generate stack credentials}
+      M1_CHECKIN_SECRET: ${M1_CHECKIN_SECRET:?Generate stack credentials}
+      M2_OCCUPANCY_KEY: ${M2_OCCUPANCY_KEY:?Generate stack credentials}
+      M3_OCCUPANCY_KEY: ${M3_OCCUPANCY_KEY:?Generate stack credentials}
+      M1_BROWSER_ORIGIN: http://127.0.0.1:8088
+      M1_INTEGRATION: "true"
+      M1_WRITE_ENABLED: "true"
+      M1_LIFECYCLE_ENABLED: "true"
+      M1_REMINDERS_ENABLED: "true"
+      M1_ADVANCE_MODE: CALENDAR_DAYS
+      M1_MAX_ADVANCE: PT24H
+      M1_MAX_DURATION: PT4H
+
+  rooms:
+    <<: *app
+    build: ../../services/rooms
+    environment:
+      ROOMS_DATABASE_URL: jdbc:postgresql://db:5432/cf_rooms
+      ROOMS_DATABASE_USER: cf_rooms
+      ROOMS_DATABASE_PASSWORD: ${ROOMS_PASSWORD}
+      PLATFORM_URL: http://platform:8080
+      M2_SERVICE_KEY: ${M2_SERVICE_KEY}
+      M1_URL: http://seats:8081
+      M2_OCCUPANCY_KEY: ${M2_OCCUPANCY_KEY}
+      COOKIE_SECURE: "false"
+
+  maintenance:
+    <<: *app
+    build: ../../services/maintenance
+    environment:
+      M3_DATABASE_URL: jdbc:postgresql://db:5432/cf_maintenance
+      M3_DATABASE_USER: cf_maintenance
+      M3_DATABASE_PASSWORD: ${MAINTENANCE_PASSWORD}
+      M3_D_URL: http://platform:8080
+      M3_SERVICE_KEY: ${M3_SERVICE_KEY}
+      M3_COOKIE_SECURE: "false"
+      M3_LIFECYCLE_ENABLED: "true"
+      M3_AUDIT_ENABLED: "true"
+      M3_INTEGRATION: "true"
+      M1_URL: http://seats:8081
+      M3_OCCUPANCY_KEY: ${M3_OCCUPANCY_KEY}
+
+  gateway:
+    image: node:22-alpine
+    user: node
+    restart: unless-stopped
+    command: ["node", "/app/gateway.mjs"]
+    volumes:
+      - ../../apps/web/gateway.mjs:/app/gateway.mjs:ro
+    environment:
+      D_PROXY_TARGET: http://platform:8080
+      M1_PROXY_TARGET: http://seats:8081
+      M2_PROXY_TARGET: http://rooms:8082
+      M3_PROXY_TARGET: http://maintenance:8083
+    depends_on: [platform, seats, rooms, maintenance]
+
+  web:
+    build:
+      context: ../../apps/web
+      args:
+        VITE_M3_INTEGRATION_APPROVED: "true"
+    restart: unless-stopped
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./local.conf:/etc/nginx/listener.conf:ro
+    ports: ["127.0.0.1:8088:80"]
+    depends_on: [gateway]
+
+  backup:
+    <<: *app
+    image: postgres:17.11-alpine
+    environment:
+      <<: *databases
+      PGHOST: db
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ./backups:/backups
+
+volumes:
+  data:

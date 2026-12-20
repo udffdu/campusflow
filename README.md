@@ -1,137 +1,118 @@
 # CampusFlow · 校园资源协同平台
 
-以自习座位预约为核心，连接整教室申请审批与物业报修的课程实践项目。
+CampusFlow 把**个人座位预约、整间教室申请和故障报修**放在同一个工作台。用户登录一次，系统根据账号权限显示可用功能。学生可以预约和签到，教师可以申请教室，管理人员和维修人员可以处理审批与工单。
 
-当前阶段：D 公共层、M1 个人预约与签到提醒/历史/运营、M2 申请审批与恢复页面已实现并具备验证入口。真实 SMTP 服务商、M1 整室占用及 M2/M3 完整联调仍未验收，尚未部署华为云。
+## 系统如何协作
 
-## 已确认的上下文
+所有模块共用一套空间目录，按 **校区 → 楼栋 → 教室 → 座位** 组织。座位服务统一判断某个时段能否预约，综合考虑开放时间、个人预约、整室占用和维修限制。
 
-- 团队 6 人，模块已分工；`dianashiba` 负责 M2 和公共层 D。
-- 技术版本：Java 21、Spring Boot 3.5.16、PostgreSQL 17.11、Vue 3.5.44、Vite 8.3.5；Maven Wrapper 与 npm 锁文件已加入。
-- GitHub 公开仓库：[udffdu/campusflow](https://github.com/udffdu/campusflow)。
-- 用户已确认课程允许公开仓库。远程创建与保护规则是否生效，以实际 GitHub 状态为准。
-- 华为云服务器尚未申请；先完成必做项，自然语言业务代理暂不进入开发范围。
-
-## 目录
-
-```text
-apps/web/                 Vue 3 前端，按业务模块组织页面
-services/platform/        D：身份权限、空间主数据、通知、审计
-services/seats/           M1：个人预约、签到、违约、资源占用
-services/rooms/           M2：教室申请、多级审批、超时撤销
-services/maintenance/     M3：报修、派单、维修、验收
-contracts/                OpenAPI 和跨模块接口契约
-spec/                     机器可读项目上下文、责任归属、需求登记
-docs/architecture/        架构与决策记录
-docs/requirements/        需求讨论与待决问题
-docs/process/             验证记录、分支、评审、发布和 GitHub 配置
-infra/                    本地、测试、生产环境配置的归属约定
-scripts/                  仓库检查、隔离测试与本地预览脚本
-.github/                  CI、Issue 和 PR 模板
+```mermaid
+flowchart TD
+    Web["Vue 工作台"] --> Gateway["统一 API 网关"]
+    Gateway --> Rooms["教室申请与审批 · M2"]
+    Gateway --> Seats["座位预约与占用 · M1"]
+    Gateway --> Repair["报修与维修 · M3"]
+    Gateway -->|登录、空间管理| Platform["公共平台 · D"]
+    Rooms -->|申请或释放整室占用| Seats
+    Repair -->|设置或解除维修限制| Seats
+    Rooms --> Platform
+    Seats --> Platform
+    Repair --> Platform
 ```
 
-## 开始协作
+箭头表示调用方向。三个业务服务都向公共平台核验身份和读取空间信息。每个服务独立管理自己的 PostgreSQL 数据库，跨模块通过 API 交换信息。
 
-1. 阅读 [协作规则](AGENTS.md) 和 [贡献流程](CONTRIBUTING.md)。
-2. 核对 [模块边界](docs/architecture/module-boundaries.md) 与 [接口清单](contracts/README.md)。
-3. 在 [需求登记](spec/requirements.json) 中找到任务，明确验收标准；涉及模块共同评审后再实现。
-4. 创建短期任务分支，通过 PR 提交小范围变更，由其他成员验收。
+| 模块 | 主要职责 | 代码目录 |
+|---|---|---|
+| 网页与网关 | 按权限展示菜单、转发请求、通知页面刷新 | [apps/web](apps/web) |
+| 公共平台（D） | 登录、角色权限、院系、空间目录、通知与审计 | [services/platform](services/platform) |
+| 座位预约（M1） | 查询空座、预约与取消、签到与退座、统一判断占用冲突 | [services/seats](services/seats) |
+| 教室申请（M2） | 整室申请、初审与终审、跟踪占用确认结果 | [services/rooms](services/rooms) |
+| 报修维修（M3） | 故障上报、派单、维修、完工与验收 | [services/maintenance](services/maintenance) |
 
-运行当前阶段的仓库结构和需求登记检查：
+例如，某教室周一 14:00–16:00 的整室申请获批后，该时段不再提供个人座位。若教室同时在维修，撤销整室申请只释放这次申请的占用，维修限制仍然生效。
+
+## 用户角色与权限
+
+一个账号可以拥有多个角色，登录后自动合并权限。自定义角色按勾选的权限生效。所有用户都可以查看工作台、查看本人通知并标记已读、修改自己的密码和退出登录。
+
+| 内置角色 | 可以执行的操作 |
+|---|---|
+| 普通成员 | 浏览校区、楼栋、教室和座位，查看本人的教室申请记录。 |
+| 座位预约用户 | 查询空座、筛选有插座的座位、预约、签到、退座、查看历史和再次预约。开始前可取消本人尚未签到的预约。 |
+| 教室申请人 | 浏览空间、提交整室申请、跟踪审批进度、撤销本人申请。已获批的申请只能在使用开始前取消。 |
+| 院系审核员 | 查看本院系的教室申请，初审通过或驳回。 |
+| 教室审批员 | 对本院系申请进行终审、取消符合条件的申请，必要时重试占用同步。 |
+| 报修人 | 选择教室提交故障、跟踪本人报修进度，完工后验收通过或驳回。 |
+| 工单调度员 | 查看管理范围内的工单，选择维修人员派单，查看维修与已有预约的冲突。 |
+| 维修人员 | 查看分配给自己的工单、开始维修、提交完工说明。 |
+| 空间管理员 | 维护本院系的教室、开放时段和座位，查看已启用教室的当日签到码和本人的教室申请。 |
+| 运营管理员 | 在“预约运营”查看本院系的预约明细、签到率、违约次数和座位利用率。数据只读，不显示学生身份信息。 |
+| 审计员 | 查询本院系的操作审计记录、浏览空间、查看本人的教室申请记录。 |
+| 系统管理员 | 管理账号、角色、权限、院系和各级空间，查看审计记录、重试通知投递，也可申请和审批教室。查看签到码受教室所属院系限制。 |
+
+**系统管理员**在“账号与权限”中分配角色，修改自己的角色需由另一位管理员操作。调整后请重新登录以更新菜单。座位预约、运营统计和工单处理需分别授权。系统管理员和空间管理员要查看签到率，都需兼任**运营管理员**。
+
+同一份教室申请的初审和终审须由不同人员完成，申请人不能自审。维修人员也不能验收自己维修的工单。
+
+## 开发环境
+
+| 部分 | 技术与版本 |
+|---|---|
+| 前端与网关 | Vue 3、TypeScript、Vite 8，使用 Node.js 22.12.0 及以上和 npm |
+| 后端 | JDK 21、Spring Boot 3.5.16，仓库自带 Maven Wrapper |
+| 数据库 | PostgreSQL 17.11，本地也已验证 18，使用 Flyway 管理表结构 |
+| 本地启动工具 | Windows PowerShell、Python 3.11 及以上 |
+
+## 快速启动
+
+以下两种方式任选一种。两者默认使用独立的本地数据库。
+
+### 方式一 · Windows 本地开发
+
+安装上表中的工具，确保 `java`、`javac`、`node`、`npm.cmd` 和 `python` 可用。若脚本找不到 PostgreSQL，将环境变量 `PG_BIN` 设为其 `bin` 目录。
+
+在仓库根目录打开 PowerShell，首次运行需要联网下载依赖。
+
+```powershell
+.\scripts\campusflow.ps1 start
+```
+
+脚本会编译四个后端、准备前端依赖、初始化数据库并启动全部服务。保留终端，等控制台显示访问地址后打开 [本地工作台](http://127.0.0.1:5173)。
+
+首次使用 **admin** 登录。在另一个 PowerShell 窗口读取本机生成的初始密码，登录后请修改密码。
+
+```powershell
+$cfHome = if ($env:CF_LOCAL_HOME) { $env:CF_LOCAL_HOME } else { Join-Path $env:LOCALAPPDATA 'CampusFlow-local' }
+(Get-Content (Join-Path $cfHome 'credentials.json') -Raw | ConvertFrom-Json).admin
+```
+
+若指定了 `CF_LOCAL_HOME`，请在两个窗口使用相同目录。修改密码后，凭据文件仍保留初始值，请勿分享或提交。
+
+新数据库没有预置教室和座位。先在“空间资源”逐级创建空间并设置教室开放时段，再到“账号与权限”创建用户、分配角色。
+
+| 日常操作 | 在仓库根目录执行 |
+|---|---|
+| 后端未改动，直接启动 | `.\scripts\campusflow.ps1 start -NoBuild` |
+| 停止应用，保留数据库运行 | `.\scripts\campusflow.ps1 stop` |
+| 应用退出后停止数据库 | `.\scripts\campusflow.ps1 stop-db` |
+
+### 方式二 · Docker Compose
+
+安装 Docker Engine、Docker Compose 2.24.4 及以上和 Python 3.11 及以上。从仓库根目录执行以下命令。仅首次创建实例时运行 `python configure.py`。
 
 ```sh
-source scripts/resolve-python.sh
-"$PYTHON" scripts/check_repository.py
+cd infra/stack
+python configure.py
+docker compose up -d --build
 ```
 
-Shell 脚本会自动选择可用的 Python 3.11+：Linux/macOS 通常为`python3`，Windows Git Bash 通常为`python`。需要手动指定时设置`CF_PYTHON_EXECUTABLE`为解释器路径。
+服务就绪后打开 [容器版工作台](http://127.0.0.1:8088)。账号为 **admin**，初始密码见 `infra/stack/.env` 中的 `BOOTSTRAP_ADMIN_PASSWORD`。在同一目录运行 `docker compose down` 可停止服务并保留数据卷。
 
-该脚本只检查仓库登记。应用验证请执行：
+## 延伸阅读
 
-```sh
-cd services/platform
-./mvnw verify
-cd ../rooms
-./mvnw verify
-cd ../../apps/web
-npm ci
-npm test
-npm run build
-```
-
-后端测试启动真实 PostgreSQL 17，覆盖认证、范围权限、版本冲突、通知重试与审计。CI 配置相同测试和构建；远程结果以 GitHub Actions 中对应提交的检查为准。
-
-## 本地运行
-
-需要 Java 21、Node 22.12+，首次运行需下载依赖，Maven 无需预装。隔离演示无需系统 PostgreSQL 或 Docker：
-
-```sh
-# D + M2 演示（D 单独演示仍可用 run-local-demo.sh）
-./scripts/run-m2-demo.sh
-# 另开终端：
-cd apps/web
-npm ci
-npm run dev
-```
-
-脚本会提示为本次演示设置 `admin`、`applicant`、`reviewer`、`approver` 的临时统一密码，不回显；也可通过 `BOOTSTRAP_ADMIN_PASSWORD` 环境变量注入。打开 [本地工作台](http://127.0.0.1:5173)。演示数据库随进程结束清理，样例数据与正式业务数据分离。M1 默认不模拟，最终占用/释放需真实 M1 回执，页面会如实显示处理中。持久化开发环境见 [环境说明](infra/README.md)。
-
-## M1 功能与本地验收
-
-### 完整人工预览
-
-推荐使用统一预览入口检查 M1 的页面流程。
-
-```sh
-bash scripts/start-m1-full-preview.sh
-```
-
-按提示设置一次临时密码后，脚本会启动隔离的 D、M1、前端、PostgreSQL 和模拟收件箱，并在终端打印学生端、教室签到码、运营看板与模拟收件箱地址。测试数据包含可在开始前 20 分钟内签到的预约、尚未开放签到的未来预约、已完成/违约/系统终止历史、两类提醒和五状态运营样本；可在“我的预约”直接验证状态及日期筛选。**`student`、`manager`、`operator`必须使用不同浏览器、不同浏览器配置，或普通窗口与无痕窗口分别登录**；同源标签页共享`CF_SESSION` Cookie，后登录账号会替换先登录账号。
-
-运行时缓存、临时数据库和日志都位于仓库的`tmp/runtime`或本次`tmp/`目录，不写入正常开发数据库，也不应提交。保留启动终端，验收结束按`Ctrl+C`清理；若打包提示`Unable to rename`，先关闭仍占用 M1 JAR 的旧预览进程后重试。脚本中的时间推进和历史造数只存在于测试夹具，不改变正式业务规则。
-
-### M1-A 普通个人预约与旧演示
-
-普通应用个人预约入口为`/seat-reservations`，可通过明确安全配置在生产jar启用个人提交，默认关闭写入。当前采用上海自然日预约窗口，M2整室占用与M3维修限制尚未接入，因此不能解释为全系统放行。配置、接口及单项验收方式见[普通入口契约](contracts/m1-personal-api.md)和[验证记录](docs/process/m1-personal-runtime-validation.md)。
-
-仓库仍保留早期个人提交隔离演示，其“写入关闭”等描述只适用于当时或对应配置，当前普通入口以上述契约为准。历史背景和操作方式见[M1-A分工边界](docs/requirements/m1-a-boundary.md)与[个人提交验证记录](docs/process/m1-reservation-submit-validation.md)。
-
-本人历史与再次预约位于`/my-reservations`，复用原座位后必须重新选择时段并重新验证。历史接口返回签到/完成时刻、使用时长和违约原因，页面以文字、图标和颜色共同区分各状态。具体筛选、分页和复用规则见[历史接口契约](contracts/m1-history-api.md)与[历史验证记录](docs/process/m1-history-validation.md)。
-
-### M1-B 签到、提醒、违约与运营管理
-
-M1-B 的 CF-M1-007～011 已形成完整本地流程：学生在预约开始前 20 分钟至开始后 15 分钟内使用每日教室码签到，进入按服务端时间计时的使用状态并可主动退座；“我的预约”可由服务端按状态和上海日期筛选本人记录；系统在预约开始前 15 分钟和开始后 10 分钟仍未签到时生成站内信与邮件提醒；开始后 15 分钟仍未签到的预约原子转为`NO_SHOW`，释放个人座位占用、记录一次违约并保留可视化历史；授权运营人员可按时间、教室、座位和状态查看本院系预约，读取签到率、违约数、实际利用率及资源排行。状态转换沿用统一用户/教室事务锁，提醒和违约事实可去重，运营接口只读且不返回学生身份。
-
-运营读取使用独立的`seats.operations.read`权限，不会自动授予既有管理员或普通用户；授权范围来自有效 D 会话和院系资源，越范围请求失败关闭。M1 只通过 D 的公开契约获取身份、资源和通知能力，不读取 D 业务表。M2 整室占用与 M3 维修来源仍未接入，真实 SMTP 服务商送达、D 负责人评审、远程 CI 和部署也不在当前本地验收结论内。
-
-如需单独复验签到、提醒、违约或运营功能，请查阅对应验证文档中的测试命令、测试口径和人工审查重点：
-
-- CF-M1-007：[签到与使用状态验证](docs/process/m1-check-in-validation.md)；
-- CF-M1-008/009：[预约提醒验证](docs/process/m1-reminder-validation.md)；
-- CF-M1-010：[违约生命周期验证](docs/process/m1-no-show-validation.md)；
-- CF-M1-011：[预约运营验证](docs/process/m1-operations-validation.md)。
-
-API、权限、历史筛选、统计口径和环境配置分别见[签到契约](contracts/m1-check-in-api.md)、[本人历史契约](contracts/m1-history-api.md)、[提醒契约](contracts/m1-reminder-api.md)与[运营查询契约](contracts/m1-operations-api.md)。
-
-### 只读查询专项演示
-
-早期 M1 只读 HTTP 与座位查询页继续作为独立专项演示保留，不开放预约提交，也不替换原 D 演示。启动方式、测试账号和验收步骤见[HTTP验证记录](docs/process/m1-http-query-validation.md)，接口行为见[查询API契约](contracts/m1-query-api.md)。
-
-## 关键文档
-
-- [M1-A阶段交付与文档索引](docs/handoffs/m1-a-delivery.md) · [续做手册](docs/handoffs/m1-a-resume.md)（当前状态、按负责人交接、延期项及上传安排）
-
-- [架构决策：单仓库与服务边界](docs/architecture/adr-0001-repository-and-services.md)
-- [M2 需求与待决规则](docs/requirements/m2.md) · [M2 API](contracts/rooms-api.md) · [M1 占用契约](contracts/m2-occupancy-api.md)
-- [M2 验证与待验收记录](docs/process/m2-validation.md)
-- [M1 需求评审稿](docs/requirements/m1.md) · [并发方案 B](docs/architecture/adr-0003-m1-concurrency.md) · [评审包](docs/process/m1-review.md)
-- [M1 核心规则与验证](docs/process/m1-core-validation.md) · [M1-B 实现范围与协作边界](docs/requirements/m1-b.md) · [M1-B 接入说明书](docs/handoffs/m1-b.md)
-- [M1 内部座位查询方案](docs/architecture/m1-availability-plan.md) · [80测试与查询复验](docs/process/m1-availability-validation.md)（完整D/M2/M3集成仍待进行）
-- [D三项补充实际验证](docs/process/m1-d-supplement-validation.md) · [D/M1-B/M2/M3负责人说明书](docs/handoffs/m1-integration.md)（M1 86及前端11已有用户复验，D24由同次本地报告补证；未部署）
-- [D 实现范围](docs/requirements/d.md) · [D 接口契约](contracts/platform-api.md)
-- [本次验证与验收记录](docs/process/d-validation.md)
-- [风险与工程伦理](docs/requirements/risks-and-ethics.md)
-- [GitHub 配置与发布清单](docs/process/github-setup.md)
-- [首次提交验收清单](docs/process/bootstrap-review.md)
-
-未选择开源许可证；公开可见不代表已授予开源许可。后续由组内决定许可证。
+- [Windows 环境排错与数据库备份](infra/README.md)
+- [本地联调与验证记录](docs/process/local-integration-results.md)
+- [系统设计 · 登录、资源占用与实时更新](docs/architecture/local-integration.md)
+- [跨模块接口与数据约定](contracts/local-integration.md)
+- [容器运行指南 · HTTPS、备份与恢复](infra/stack/README.md)

@@ -23,12 +23,13 @@ public class Dispatch {
   if(inserted==0){if(result.get("response_json")==null)throw new IllegalStateException("Incomplete dispatch");return (String)result.get("response_json");}
   if(!"PENDING_DISPATCH".equals(order.get("status"))||((Number)order.get("version")).longValue()!=input.expectedVersion())throw new Failure(409,"DISPATCH_CONFLICT");
   eligibility.requireEligible(new AssigneeEligibility.Request(actor.id(),input.assigneeId(),(UUID)order.get("room_id"),(UUID)order.get("department_id")));
-  Instant now=Instant.now();Timestamp time=Timestamp.from(now);
+  Instant now=WorkOrderHistory.transitionTime(db,id);Timestamp time=Timestamp.from(now);
   int changed=db.update("update work_orders set status='ASSIGNED',assignee_id=?,dispatcher_id=?,assigned_at=?,updated_at=?,version=version+1 where id=? and status='PENDING_DISPATCH' and version=?",input.assigneeId(),actor.id(),time,time,id,input.expectedVersion());
   if(changed!=1)throw new Failure(409,"DISPATCH_CONFLICT");
   db.update("insert into work_order_history(id,work_order_id,actor_id,status,occurred_at,action,from_status,assignee_id) values(?,?,?,'ASSIGNED',?,'ASSIGNED','PENDING_DISPATCH',?)",UUID.randomUUID(),id,actor.id(),time,input.assigneeId());
   UUID event=UUID.randomUUID();String payload=encode(Map.of("eventId",event,"actorId",actor.id(),"departmentId",order.get("department_id"),"action","MAINTENANCE.ASSIGNED","objectType","WORK_ORDER","objectId",id,"outcome","SUCCESS","occurredAt",now));
   db.update("insert into audit_outbox(event_id,work_order_id,payload,created_at) values(?,?,?,?)",event,id,payload,time);
+  WorkOrderNotices.queue(db,event,id,input.assigneeId(),"你有新的维修任务");
   String response=encode(management.detail(actor,id));db.update("update dispatch_results set response_json=? where actor_id=? and idempotency_key=?",response,actor.id(),key);return response;
  }
 }

@@ -2,13 +2,14 @@ package io.campusflow.seats;
 
 import java.util.Objects;
 
-/** Status meanings confirmed by the M1-A owner; transitions are not implemented here. */
+/** Lifecycle transitions are enforced by ReservationStore. */
 public enum ReservationStatus {
     CONFIRMED,
     CHECKED_IN,
     COMPLETED,
     NO_SHOW,
-    DISRUPTED;
+    DISRUPTED,
+    CANCELLED;
 
     public boolean blocks(TimeRange reservation, TimeRange requested) {
         Objects.requireNonNull(reservation, "reservation");

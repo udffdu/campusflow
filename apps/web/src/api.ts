@@ -1,9 +1,10 @@
+import {tabFetch} from './tab'
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public requestId = '') { super(message) }
 }
 let csrfToken = ''
 export async function csrf() {
-  const response = await fetch('/api/v1/auth/csrf', { credentials: 'same-origin' })
+  const response = await tabFetch('/api/v1/auth/csrf', { credentials: 'same-origin' })
   if (!response.ok) throw new ApiError(response.status, 'CSRF', '无法获取安全令牌，请检查服务连接')
   const result = await response.json(); csrfToken = result.token
 }
@@ -12,7 +13,7 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   if (write && !csrfToken) await csrf()
   let response: Response
   try {
-    response = await fetch(`/api/v1${path}`, { method, credentials: 'same-origin', headers: { ...(body !== undefined ? {'Content-Type':'application/json'} : {}), ...(write ? {'X-XSRF-TOKEN': csrfToken} : {}) }, ...(body !== undefined ? {body: JSON.stringify(body)} : {}) })
+    response = await tabFetch(`/api/v1${path}`, { method, credentials: 'same-origin', headers: { ...(body !== undefined ? {'Content-Type':'application/json'} : {}), ...(write ? {'X-XSRF-TOKEN': csrfToken} : {}) }, ...(body !== undefined ? {body: JSON.stringify(body)} : {}) })
   } catch { throw new ApiError(0, 'NETWORK', '连接失败，请确认服务运行后重试') }
   if (!response.ok) {
     const problem = await response.json().catch(() => ({}))

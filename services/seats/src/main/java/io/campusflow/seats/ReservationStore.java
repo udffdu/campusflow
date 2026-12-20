@@ -95,7 +95,7 @@ public final class ReservationStore {
                 if (conflicts("user_id", request.userId(), request.period())) {
                     throw new ReservationPersistenceException(USER_TIME_CONFLICT);
                 }
-                if (conflicts("seat_id", request.seatId(), request.period())) {
+                if (roomBlocked(request.roomId(),request.period()) || conflicts("seat_id", request.seatId(), request.period())) {
                     throw new ReservationPersistenceException(SEAT_TIME_CONFLICT);
                 }
                 UUID id = UUID.randomUUID();
@@ -209,6 +209,14 @@ public final class ReservationStore {
 
     /** Authenticated owner ends an active seat session. The transition and lifecycle fact are atomic. */
     public UsageResult leaveSeat(UUID userId, UUID reservationId, Runnable authorize) {
+        return endByOwner(userId,reservationId,authorize,ReservationStatus.COMPLETED);
+    }
+
+    public UsageResult cancel(UUID userId, UUID reservationId, Runnable authorize) {
+        return endByOwner(userId,reservationId,authorize,ReservationStatus.CANCELLED);
+    }
+
+    private UsageResult endByOwner(UUID userId, UUID reservationId, Runnable authorize, ReservationStatus target) {
         Objects.requireNonNull(userId, "userId");
         Objects.requireNonNull(reservationId, "reservationId");
         Objects.requireNonNull(authorize, "authorize");
@@ -225,35 +233,40 @@ public final class ReservationStore {
                 if (!current.roomId().equals(preliminary.roomId())) {
                     throw new IllegalStateException("预约不可变关联已改变");
                 }
-                if (current.status() == ReservationStatus.COMPLETED) {
-                    return new UsageResult(current, true);
-                }
-                if (current.status() != ReservationStatus.CHECKED_IN) {
-                    throw new CheckInException(CheckInException.Code.LEAVE_SEAT_STATE_CONFLICT);
+                if (current.status() == target) return new UsageResult(current, true);
+                boolean cancelling = target == ReservationStatus.CANCELLED;
+                ReservationStatus expected = cancelling ? ReservationStatus.CONFIRMED : ReservationStatus.CHECKED_IN;
+                if (current.status() != expected) {
+                    throw new CheckInException(cancelling ? CheckInException.Code.CANCEL_STATE_CONFLICT
+                            : CheckInException.Code.LEAVE_SEAT_STATE_CONFLICT);
                 }
                 Instant now = clock.instant();
+                if (cancelling && !now.isBefore(current.period().startAt())) {
+                    throw new CheckInException(CheckInException.Code.CANCEL_TOO_LATE);
+                }
                 long nextVersion = current.version() + 1;
+                String reason = cancelling ? "USER_CANCEL" : "USER_LEAVE_SEAT";
                 int changed = jdbc.update("""
-                        update m1.reservations set status='COMPLETED',version=?,updated_at=?
-                        where id=? and user_id=? and status='CHECKED_IN' and version=?
-                        """, nextVersion, Timestamp.from(now), reservationId, userId, current.version());
-                if (changed != 1) throw new IllegalStateException("退座状态条件更新失败");
+                        update m1.reservations set status=?,version=?,updated_at=?
+                        where id=? and user_id=? and status=? and version=?
+                        """, target.name(), nextVersion, Timestamp.from(now), reservationId, userId, expected.name(), current.version());
+                if (changed != 1) throw new IllegalStateException("预约终止条件更新失败");
                 jdbc.update("""
                         insert into m1.reservation_transitions
                         (transition_id,reservation_id,from_status,to_status,reason,actor_user_id,reservation_version,occurred_at)
-                        values (?,?,'CHECKED_IN','COMPLETED','USER_LEAVE_SEAT',?,?,?)
-                        """, UUID.randomUUID(), reservationId, userId, nextVersion, Timestamp.from(now));
+                        values (?,?,?,?,?,?,?,?)
+                        """, UUID.randomUUID(), reservationId, expected.name(), target.name(), reason, userId, nextVersion, Timestamp.from(now));
                 jdbc.update("""
                         insert into m1.outbox_events(event_id,reservation_id,event_type,payload,created_at)
-                        values (?,?,'RESERVATION_COMPLETED',jsonb_build_object(
+                        values (?,?,?,jsonb_build_object(
                           'reservationId',cast(? as text),'userId',cast(? as text),'roomId',cast(? as text),
-                          'seatId',cast(? as text),'completedAt',cast(? as text),'reason','USER_LEAVE_SEAT','version',?),?)
-                        """, UUID.randomUUID(), reservationId, reservationId.toString(), userId.toString(),
-                        current.roomId().toString(), current.seatId().toString(), now.toString(), nextVersion,
-                        Timestamp.from(now));
+                          'seatId',cast(? as text),cast(? as text),cast(? as text),'reason',cast(? as text),'version',?),?)
+                        """, UUID.randomUUID(), reservationId, "RESERVATION_"+target.name(), reservationId.toString(), userId.toString(),
+                        current.roomId().toString(), current.seatId().toString(), cancelling?"cancelledAt":"completedAt",
+                        now.toString(),reason,nextVersion,Timestamp.from(now));
                 return new UsageResult(findForUser(userId, reservationId).orElseThrow(), false);
             });
-            if (result == null) throw new IllegalStateException("退座事务未返回结果");
+            if (result == null) throw new IllegalStateException("预约终止事务未返回结果");
             return result;
         } catch (DataAccessException exception) {
             throw persistenceFailure(exception);
@@ -551,6 +564,10 @@ public final class ReservationStore {
         } catch (DataAccessException exception) {
             throw new ReservationPersistenceException(STORAGE_UNAVAILABLE, exception);
         }
+    }
+
+    boolean roomBlocked(UUID room,TimeRange period) {
+        return ExternalOccupancy.blocked(jdbc,room,period);
     }
 
     public record PersonalOccupancy(boolean userConflict, Set<UUID> occupiedSeatIds) {

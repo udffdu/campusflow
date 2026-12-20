@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {useLiveRefresh} from '../live'
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
 import {useRoute,useRouter} from 'vue-router'
 import {message} from '../api'
@@ -35,9 +36,9 @@ async function loadRooms(page=0){
   catch(e){if(alive&&seq===roomSequence)roomError.value=message(e)}finally{if(alive&&seq===roomSequence)roomLoading.value=false}
 }
 watch([roomId,startDate,startHour,endDate,endHour,power],()=>{querySequence++;result.value=undefined;error.value='';busy.value=false;selection.value=undefined})
-async function search(page=0){
+async function search(page=0,silent=false){
   if(pending.value)return
-  const seq=++querySequence;result.value=undefined;error.value='';busy.value=true
+  const seq=++querySequence;if(!silent){result.value=undefined;busy.value=true};error.value=''
   try{
     const params=new URLSearchParams({roomId:roomId.value,startAt:campusInstant(start.value),endAt:campusInstant(end.value),requiresPower:String(power.value),page:String(page),size:'20'})
     const data=await m1Get<SeatCandidates>(`/seat-candidates?${params}`)
@@ -70,12 +71,27 @@ async function initialize(){
   }catch(e){if(alive&&seq===roomSequence)roomError.value=message(e)}finally{if(alive&&seq===roomSequence)roomLoading.value=false}
 }
 watch(()=>repeatId.value,()=>{void initialize()},{immediate:true})
-const reasons={NONE:'当前条件下没有候选座位，可尝试其他教室或时段。',ROOM_INACTIVE:'教室或上级空间已停用，请刷新教室列表。',OUTSIDE_OPENING_HOURS:'该时段未完整覆盖在教室开放时间内。',USER_TIME_CONFLICT:'你在该时段已有有效预约，请更换时段。'}
+const integrated=import.meta.env.VITE_LOCAL_STACK==='true'
+const reasons={NONE:'当前条件下没有候选座位，可尝试其他教室或时段。',ROOM_BLOCKED:'该教室在所选时段有整室占用或维修限制，请更换教室或时段。',ROOM_INACTIVE:'教室或上级空间已停用，请刷新教室列表。',OUTSIDE_OPENING_HOURS:'该时段未完整覆盖在教室开放时间内。',USER_TIME_CONFLICT:'你在该时段已有有效预约，请更换时段。'}
 onMounted(()=>{if(writeMode.value)void m1Get<Capabilities>('/reservation-capabilities').then(value=>{if(alive)caps.value=value}).catch(e=>{if(alive)error.value=message(e)})});onUnmounted(()=>{alive=false;querySequence++;roomSequence++})
+useLiveRefresh(async()=>{
+  if(busy.value||roomLoading.value||pending.value||selection.value)return
+  const seq=roomSequence,query=querySequence
+  if(!repeatId.value){
+    const fresh=await m1Get<QueryPage<QueryRoom>>(`/rooms?page=${roomPage.value}&size=20`)
+    if(!alive||seq!==roomSequence||query!==querySequence||pending.value||selection.value)return
+    rooms.value=fresh
+    if(!fresh.items.some(item=>item.id===roomId.value)){
+      roomId.value=fresh.items[0]?.id??''
+      return
+    }
+  }
+  if(result.value&&roomId.value)await search(result.value.page,true)
+})
 </script>
 <template>
   <div class="page-heading"><div><div class="eyebrow">M1 / SEAT QUERY</div><h1>{{booking?'座位预约':demo?'个人预约演示':'座位查询'}}</h1><p>选择教室与学习时段，查找符合条件的候选座位。</p></div><span class="badge neutral">{{booking?'个人预约':demo?'独立演示':'只读查询'}}</span></div>
-  <div class="query-notice" role="note"><Icon name="shield"/><div><strong>{{booking?'当前支持个人预约，整室申请和维修限制待接入':demo?'仅本地演示，正式预约暂未开放':'当前仅支持查询，预约暂未开放'}}</strong><p>结果已检查院系范围、开放时间、启停、插座及个人预约占用；尚未接入整教室申请和维修占用，候选结果不保证可预约。</p></div></div>
+  <div class="query-notice" role="note"><Icon name="shield"/><div><strong>{{booking&&integrated?'已检查 M1 收到的整室占用和维修限制':booking?'当前支持个人预约，整室申请和维修限制待接入':demo?'仅本地演示，正式预约暂未开放':'当前仅支持查询，预约暂未开放'}}</strong><p>结果已检查院系范围、开放时间、启停、插座及个人预约占用。{{integrated?'跨模块变更以回执为准，待确认时可能存在延迟。':'尚未接入整教室申请和维修占用。'}}候选结果不保证可预约。</p></div></div>
   <div v-if="repeatId" class="query-notice" role="note"><div><strong>再次预约{{repeat?' · '+repeat.room.code+' · '+repeat.seat.code:''}}</strong><p>请重新填写开始和结束时间。旧预约保持不变；查询和提交都会重新校验当前条件。</p><button class="text-link" :disabled="pending||busy" @click="router.replace(booking?'/seat-reservations':'/seat-reservation-demo')">重新选择其他座位</button></div></div>
   <section class="panel query-panel">
     <div class="panel-heading"><h2>查询条件</h2><button class="text-link" :disabled="roomLoading||busy||pending" @click="initialize">刷新教室</button></div>

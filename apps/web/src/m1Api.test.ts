@@ -3,7 +3,7 @@ import {campusInstant,m1Get} from './m1Api'
 afterEach(()=>vi.unstubAllGlobals())
 it('uses the M1 prefix and cookie without write or service credentials',async()=>{
   const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({items:[]})));vi.stubGlobal('fetch',fetch)
-  await m1Get('/rooms');expect(fetch).toHaveBeenCalledWith('/api/m1/v1/rooms',{credentials:'same-origin'})
+  await m1Get('/rooms');expect(fetch).toHaveBeenCalledWith('/api/m1/v1/rooms',{credentials:'same-origin',headers:{'X-CF-Tab':expect.stringMatching(/^[a-f0-9]{32}$/)}})
 })
 it('only a browser 401 expires the session; D unavailability preserves it',async()=>{
   const spy=vi.spyOn(window,'dispatchEvent');const fetch=vi.fn();vi.stubGlobal('fetch',fetch)

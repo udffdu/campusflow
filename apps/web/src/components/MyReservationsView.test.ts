@@ -4,10 +4,10 @@ import {ApiError} from '../api'
 import MyReservationsView from '../views/MyReservationsView.vue'
 import {session} from '../session'
 import {savePending} from '../reservations'
-const {get,push,checkIn}=vi.hoisted(()=>({get:vi.fn(),push:vi.fn(),checkIn:vi.fn()}))
+const {get,push,checkIn,cancel}=vi.hoisted(()=>({cancel:vi.fn(),get:vi.fn(),push:vi.fn(),checkIn:vi.fn()}))
 vi.mock('../m1Api',()=>({m1Get:get}))
 vi.mock('vue-router',()=>({useRouter:()=>({push})}))
-vi.mock('../reservations',async()=>({...await vi.importActual<typeof import('../reservations')>('../reservations'),checkInReservation:checkIn}))
+vi.mock('../reservations',async()=>({...await vi.importActual<typeof import('../reservations')>('../reservations'),checkInReservation:checkIn,cancelReservation:cancel}))
 let wrapper:VueWrapper|undefined
 const serverTime='2026-10-29T01:20:00Z'
 const record={id:'booking-1',roomId:'r',seatId:'s',startAt:'2026-10-29T01:00:00Z',endAt:'2026-10-29T02:00:00Z',status:'CONFIRMED',version:1,resourceVersion:1,stage:'PERSONAL_DEMO',productionReady:false,checkedInAt:null,completedAt:null,usageDurationSeconds:0,violationReason:null}
@@ -15,6 +15,26 @@ const caps={canReadOwn:true,canCreateDemoReservation:true,productionReady:false,
 const history=(items:unknown[]= [record],nextCursor='')=>({items,size:20,nextCursor,serverTime})
 beforeEach(()=>{sessionStorage.clear();get.mockReset();push.mockReset();checkIn.mockReset();session.user={id:'u',username:'student',displayName:'同学',email:'student@example.invalid',departmentId:'d',active:true,roles:['SEAT_USER'],permissions:['seats.reservations.read.own','seats.availability.read','seats.reservations.create']};get.mockImplementation(async(path:string)=>path==='/reservation-capabilities'?caps:history())})
 afterEach(()=>{wrapper?.unmount();wrapper=undefined})
+it('requires confirmation for a future personal reservation and refreshes its status',async()=>{
+  const future={...record,stage:'PERSONAL',startAt:'2026-10-29T02:00:00Z',endAt:'2026-10-29T03:00:00Z'}
+  get.mockImplementation(async(path:string)=>path==='/reservation-capabilities'?caps:history([future]))
+  await open()
+  const click=async(label:string)=>{await wrapper!.findAll('button').find(b=>b.text()===label)!.trigger('click');await flushPromises()}
+  await click('取消预约')
+  await click('返回')
+  expect(cancel).not.toHaveBeenCalled()
+  await click('取消预约')
+  cancel.mockImplementationOnce(async()=>{future.status='CANCELLED'})
+  await click('确认取消')
+  expect(cancel).toHaveBeenCalledWith(record.id)
+  expect(wrapper!.get('article').text()).toContain('已取消')
+  expect(wrapper!.find('.check-in-form').exists()).toBe(false)
+})
+it('hides cancellation once the start time has arrived',async()=>{
+  get.mockResolvedValueOnce(caps).mockResolvedValueOnce(history([{...record,stage:'PERSONAL',startAt:serverTime}]))
+  await open()
+  expect(wrapper!.get('article').text()).not.toContain('取消预约')
+})
 async function open(){wrapper=mount(MyReservationsView,{global:{stubs:{RouterLink:true}}});await flushPromises()}
 it('reads own records without passing a user identity and opens repeat using only the reservation ID',async()=>{
   await open();expect(get).toHaveBeenCalledWith('/reservations?size=20');expect(wrapper!.text()).toContain('booking-1');expect(wrapper!.text()).toContain('待签到')

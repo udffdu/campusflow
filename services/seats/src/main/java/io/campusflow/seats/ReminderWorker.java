@@ -12,12 +12,13 @@ public final class ReminderWorker {
     private static final DateTimeFormatter DATE_TIME=DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm",Locale.SIMPLIFIED_CHINESE);
     private static final DateTimeFormatter TIME=DateTimeFormatter.ofPattern("HH:mm",Locale.SIMPLIFIED_CHINESE);
     private final ReminderStore store;
+    private final DailyCheckInCode codes;
     private final DQueryClient d;
     private final Duration lease,retryBase,retryMax;
     private final int scanLimit,deliveryLimit;
-    public ReminderWorker(ReminderStore store,DQueryClient d,Duration lease,Duration retryBase,Duration retryMax,
+    public ReminderWorker(ReminderStore store,DQueryClient d,DailyCheckInCode codes,Duration lease,Duration retryBase,Duration retryMax,
                           int scanLimit,int deliveryLimit){
-        this.store=store;this.d=d;this.lease=lease;this.retryBase=retryBase;this.retryMax=retryMax;
+        this.codes=codes;this.store=store;this.d=d;this.lease=lease;this.retryBase=retryBase;this.retryMax=retryMax;
         this.scanLimit=scanLimit;this.deliveryLimit=deliveryLimit;
     }
     @org.springframework.scheduling.annotation.Scheduled(
@@ -30,13 +31,13 @@ public final class ReminderWorker {
                 var call=d.call();
                 var room=call.room(event.roomId());
                 var seat=call.seat(event.seatId());
-                call.reminder(notification(event,room,seat));
+                call.reminder(notification(event,room,seat,codes));
                 store.delivered(event);
             }
             catch(Exception exception){store.retry(event,"D_UNAVAILABLE",retryBase,retryMax);}
         }
     }
-    static DQueryClient.ReminderNotification notification(ReminderStore.Delivery event,DQueryClient.Resource room,DQueryClient.Resource seat){
+    static DQueryClient.ReminderNotification notification(ReminderStore.Delivery event,DQueryClient.Resource room,DQueryClient.Resource seat,DailyCheckInCode codes){
         ZonedDateTime start=event.startAt().atZone(CAMPUS),end=event.endAt().atZone(CAMPUS);
         String period=start.toLocalDate().equals(end.toLocalDate())
                 ?DATE.format(start)+" "+TIME.format(start)+"–"+TIME.format(end)
@@ -51,6 +52,17 @@ public final class ReminderWorker {
                     ?"预约将在 15 分钟内开始，请按时到达，并使用教室当日签到码完成签到。"
                     :"预约已开始超过 10 分钟，目前仍未签到。请尽快到达，并使用教室当日签到码完成签到。";
         String body="教室："+label(room)+"\n座位："+label(seat)+"\n时间："+period+"（上海时间）\n\n"+action;
+        if(early || ReminderStore.LATE.equals(event.eventType())){
+            // Derive from the scheduled window so retries across midnight have the same payload.
+            ZonedDateTime first=early?start.minusMinutes(15):start.plusMinutes(10);
+            ZonedDateTime deadline=start.plusMinutes(15);
+            StringBuilder lines=new StringBuilder();
+            for(LocalDate date=first.toLocalDate();!date.isAfter(deadline.minusNanos(1).toLocalDate());date=date.plusDays(1)){
+                lines.append("\n签到码：").append(codes.codeFor(event.roomId(),date))
+                     .append("（").append(DATE.format(date)).append("，上海时间）");
+            }
+            body+=lines+"\n请到场后在「我的预约」中输入签到当天的码，须在"+DATE_TIME.format(deadline)+" 前完成签到。请勿转发。";
+        }
         return new DQueryClient.ReminderNotification("m1-reminder:"+event.eventId(),event.userId(),title,body,
                 "SEAT_RESERVATION",event.reservationId().toString());
     }

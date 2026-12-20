@@ -1,6 +1,6 @@
 import { m1Get } from './m1Api'
 
-export const operationStatuses=['CONFIRMED','CHECKED_IN','COMPLETED','NO_SHOW','DISRUPTED'] as const
+export const operationStatuses=['CONFIRMED','CHECKED_IN','COMPLETED','NO_SHOW','DISRUPTED','CANCELLED'] as const
 export type OperationStatus=typeof operationStatuses[number]
 export interface OperationResource {id:string;code:string;name?:string;roomId?:string}
 export interface OperationCount {id:string;code:string|null;count:number}

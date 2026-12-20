@@ -8,7 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Internal, partial calculation: opening hours, base validity and M1 personal occupancy only.
+ * Checks opening hours, base validity, personal occupancy and acknowledged room restrictions.
  * Not an HTTP API, authentication boundary, or a complete D/M2/M3 availability guarantee.
  */
 public final class SeatAvailabilityQuery {
@@ -49,6 +49,7 @@ public final class SeatAvailabilityQuery {
         }
         if (!room.effectiveActive()) return new Result(Reason.ROOM_INACTIVE, List.of());
         if (!room.openingHours().covers(period)) return new Result(Reason.OUTSIDE_OPENING_HOURS, List.of());
+        if (store.roomBlocked(room.id(),period)) return new Result(Reason.ROOM_BLOCKED,List.of());
         var occupancy = store.personalOccupancy(scope.userId(), room.id(), period);
         if (occupancy.userConflict()) return new Result(Reason.USER_TIME_CONFLICT, List.of());
         var options = candidates.stream().filter(SeatSnapshot::effectiveActive)
@@ -95,7 +96,7 @@ public final class SeatAvailabilityQuery {
         }
     }
 
-    public enum Reason { NONE, ROOM_INACTIVE, OUTSIDE_OPENING_HOURS, USER_TIME_CONFLICT }
+    public enum Reason { NONE, ROOM_BLOCKED, ROOM_INACTIVE, OUTSIDE_OPENING_HOURS, USER_TIME_CONFLICT }
 
     /** No identities or reservation details of other users leave the occupancy calculation. */
     public record SeatOption(UUID id, String code) {}

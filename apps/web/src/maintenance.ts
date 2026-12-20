@@ -1,3 +1,4 @@
+import {tabFetch} from './tab'
 import { ApiError } from './api'
 export interface ReportInput { roomId:string; faultType:string; description:string }
 export interface HistoryEntry {id:string;action:string;actorId:string;fromStatus:string|null;toStatus:string;assigneeId:string|null;remark:string|null;occurredAt:string}
@@ -16,7 +17,7 @@ export async function maintenance<T>(path:string,body?:ReportInput|{assigneeId:s
   if(!maintenanceEnabled()) throw new Error('报修服务接入尚未开放，请等待入口与权限配置完成。')
   const request=async(url:string,options:RequestInit={})=>{
     let response:Response
-    try { response=await fetch('/api/v1/maintenance'+url,{...options,credentials:'same-origin'}) }
+    try { response=await tabFetch('/api/v1/maintenance'+url,{...options,credentials:'same-origin'}) }
     catch { throw new ApiError(0,'NETWORK','连接失败') }
     if(!response.ok) {
       const problem=await response.json().catch(()=>({}))

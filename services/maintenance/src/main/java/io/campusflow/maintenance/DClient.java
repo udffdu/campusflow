@@ -32,6 +32,11 @@ public class DClient {
         catch(InterruptedException e) { Thread.currentThread().interrupt();throw new Failure(503,"D_UNAVAILABLE"); }
         catch(Exception e) { throw new Failure(503,"D_UNAVAILABLE"); }
     }
+    <T> T directory(String path,Object body,Class<T> type) {
+        try { return mapper.convertValue(call("/repair-directory/"+path,body),type); }
+        catch(IllegalArgumentException e) { throw new Failure(503,"D_INVALID_DIRECTORY"); }
+    }
+
     public Actor authorize(String token,String permission,UUID department) {
         if(token==null || token.isBlank() || token.length()>128) throw new Failure(401,"UNAUTHENTICATED");
         var body=new LinkedHashMap<String,Object>();body.put("sessionToken",token);body.put("permission",permission);

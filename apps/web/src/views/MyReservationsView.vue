@@ -1,15 +1,37 @@
 <script setup lang="ts">
+import {useLiveRefresh} from '../live'
 import {onUnmounted,ref,watch} from 'vue'
 import {useRouter} from 'vue-router'
 import {ApiError,message} from '../api'
 import {m1Get} from '../m1Api'
 import {can,session} from '../session'
-import {checkInReservation,pendingFor,shanghaiDateRange,validReservationHistoryItem,type Capabilities,type ReservationHistory,type ReservationHistoryItem,type ReservationStatus} from '../reservations'
+import Modal from '../components/Modal.vue'
+import {cancelReservation,checkInReservation,pendingFor,shanghaiDateRange,validReservationHistoryItem,type Capabilities,type ReservationHistory,type ReservationHistoryItem,type ReservationStatus} from '../reservations'
 const router=useRouter();const page=ref<ReservationHistory>();const caps=ref<Capabilities>();const busy=ref(false);const error=ref('');const cursors=ref(['']);const index=ref(0);const hasPending=ref(false)
-const states:Record<string,{label:string;icon:string;tone:string}>={CONFIRMED:{label:'待签到',icon:'◷',tone:'pending'},CHECKED_IN:{label:'签到成功 · 使用中',icon:'✓',tone:'success'},COMPLETED:{label:'签到成功 · 已完成',icon:'✓',tone:'success'},NO_SHOW:{label:'未签到违约',icon:'!',tone:'violation'},DISRUPTED:{label:'系统原因终止',icon:'–',tone:'disrupted'}}
+const states:Record<string,{label:string;icon:string;tone:string}>={CANCELLED:{label:'已取消',icon:'–',tone:'disrupted'},CONFIRMED:{label:'待签到',icon:'◷',tone:'pending'},CHECKED_IN:{label:'签到成功 · 使用中',icon:'✓',tone:'success'},COMPLETED:{label:'签到成功 · 已完成',icon:'✓',tone:'success'},NO_SHOW:{label:'未签到违约',icon:'!',tone:'violation'},DISRUPTED:{label:'系统原因终止',icon:'–',tone:'disrupted'}}
 const checkInCodes=ref<Record<string,string>>({});const checking=ref('');const checkInMessage=ref<Record<string,string>>({})
 const filterStatus=ref<''|ReservationStatus>('');const filterFrom=ref('');const filterTo=ref('');const filterError=ref('')
 const applied=ref<{status:''|ReservationStatus;from:string;to:string}>({status:'',from:'',to:''})
+const target=ref<ReservationHistoryItem>()
+const cancelling=ref(false)
+const cancelNotice=ref('')
+const cancelError=ref('')
+async function confirmCancel(){
+  const item=target.value,user=session.user?.id
+  if(!item||!user||cancelling.value)return
+  cancelling.value=true
+  cancelError.value=''
+  cancelNotice.value=''
+  try{
+    await cancelReservation(item.id)
+    if(!alive||session.user?.id!==user)return
+    target.value=undefined
+    cancelNotice.value='预约已取消，已释放本次预约的座位，不计违约。'
+    await load(0,true)
+  }catch(e){
+    if(alive&&session.user?.id===user)cancelError.value=message(e)
+  }finally{cancelling.value=false}
+}
 let sequence=0,alive=true
 function date(value:string){return new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',dateStyle:'short',timeStyle:'short',hourCycle:'h23'}).format(new Date(value))}
 function duration(seconds:number){const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`}
@@ -41,18 +63,40 @@ async function checkIn(id:string){
   try{const updated=await checkInReservation(id,checkInCodes.value[id]??'');if(page.value){const history:ReservationHistoryItem={...updated,completedAt:updated.completedAt,usageDurationSeconds:Math.max(0,Math.floor((Date.parse(updated.serverTime)-Date.parse(updated.checkedInAt))/1000)),violationReason:null};page.value={...page.value,serverTime:updated.serverTime,items:page.value.items.map(item=>item.id===id?history:item)}};checkInCodes.value={...checkInCodes.value,[id]:''};await router.push(`/seat-usage/${encodeURIComponent(id)}`)}
   catch(e){if(e instanceof ApiError&&e.code==='CHECK_IN_CODE_INVALID')checkInCodes.value={...checkInCodes.value,[id]:''};checkInMessage.value={...checkInMessage.value,[id]:e instanceof ApiError&&e.code==='CHECK_IN_CODE_INVALID'?'签到码错误，请重新输入':message(e)}}finally{checking.value=''}
 }
-watch(()=>session.user?.id,()=>{sequence++;page.value=undefined;caps.value=undefined;cursors.value=[''];index.value=0;error.value='';busy.value=false;hasPending.value=false;checkInCodes.value={};checkInMessage.value={};checking.value='';filterStatus.value='';filterFrom.value='';filterTo.value='';filterError.value='';applied.value={status:'',from:'',to:''};void load(0,true)},{immediate:true})
+watch(()=>session.user?.id,()=>{sequence++;target.value=undefined;cancelNotice.value='';cancelError.value='';page.value=undefined;caps.value=undefined;cursors.value=[''];index.value=0;error.value='';busy.value=false;hasPending.value=false;checkInCodes.value={};checkInMessage.value={};checking.value='';filterStatus.value='';filterFrom.value='';filterTo.value='';filterError.value='';applied.value={status:'',from:'',to:''};void load(0,true)},{immediate:true})
 onUnmounted(()=>{alive=false;sequence++})
+useLiveRefresh(async()=>{
+  if(!page.value||busy.value||checking.value||cancelling.value||target.value)return
+  const seq=sequence,user=session.user?.id
+  const updated=await m1Get<ReservationHistory>(historyPath(cursors.value[index.value]??''))
+  if(!alive||seq!==sequence||user!==session.user?.id||checking.value||target.value||!updated.items.every(validReservationHistoryItem))return
+  page.value=updated
+  cursors.value.length=index.value+1
+  if(updated.nextCursor)cursors.value.push(updated.nextCursor)
+})
 </script>
 <template>
   <div class="page-heading"><div><div class="eyebrow">M1 / MY RESERVATIONS</div><h1>我的预约</h1><p>查看自己的预约记录；再次预约时需要重新选择时段。</p></div><button class="button secondary" :disabled="busy" @click="load(0,true)">刷新列表</button></div>
   <p v-if="hasPending" role="status" class="query-notice">还有尚未核实的提交。请先回到 <RouterLink :to="caps?.canCreateReservation?'/seat-reservations':'/seat-reservation-demo'">预约页面</RouterLink> 恢复原请求。</p>
   <form class="history-filters" aria-label="筛选本人预约" @submit.prevent="applyFilters">
-    <label>预约状态<select v-model="filterStatus"><option value="">全部状态</option><option value="CONFIRMED">待签到</option><option value="CHECKED_IN">使用中</option><option value="COMPLETED">已完成</option><option value="NO_SHOW">违约</option><option value="DISRUPTED">系统终止</option></select></label>
+    <label>预约状态<select v-model="filterStatus"><option value="">全部状态</option><option value="CONFIRMED">待签到</option><option value="CHECKED_IN">使用中</option><option value="COMPLETED">已完成</option><option value="NO_SHOW">违约</option><option value="CANCELLED">已取消</option><option value="DISRUPTED">系统终止</option></select></label>
     <label>开始日期（上海）<input v-model="filterFrom" type="date"></label><label>结束日期（上海）<input v-model="filterTo" type="date"></label>
     <div class="filter-actions"><button class="button" :disabled="busy">应用筛选</button><button type="button" class="button secondary" :disabled="busy" @click="clearFilters">清除</button></div>
     <p v-if="filterError" class="form-error filter-error" role="alert">{{filterError}}</p><small>日期按预约开始时间筛选，包含所选结束日期。</small>
   </form>
+  <p v-if="cancelNotice" class="success-note" role="status">{{cancelNotice}}</p>
+  <Modal v-if="target" title="确认取消预约？" @close="!cancelling&&(target=undefined)">
+    <div class="form-body">
+      <strong>{{date(target.startAt)}} — {{date(target.endAt)}}（上海）</strong>
+      <p>预约编号：{{target.id}}</p>
+      <p>取消后立即释放本次预约的座位，保留历史记录，不计违约。如需使用，请重新预约。</p>
+      <p v-if="cancelError" class="form-error" role="alert">{{cancelError}}</p>
+      <div class="form-actions">
+        <button class="button secondary" :disabled="cancelling" @click="target=undefined">返回</button>
+        <button class="button" :disabled="cancelling" @click="confirmCancel">{{cancelling?'取消中…':'确认取消'}}</button>
+      </div>
+    </div>
+  </Modal>
   <p v-if="busy" role="status">正在读取本人预约…</p>
   <p v-if="error" role="alert" class="form-error">{{error}} <button class="text-link" :disabled="busy" @click="load(index)">重试</button></p>
   <section v-if="page" class="panel history-panel" aria-live="polite">
@@ -65,6 +109,8 @@ onUnmounted(()=>{alive=false;sequence++})
       <form v-if="item.status==='CONFIRMED'" class="check-in-form" @submit.prevent="checkIn(item.id)"><label :for="`check-in-${item.id}`">教室当日签到码</label><div><input :id="`check-in-${item.id}`" v-model="checkInCodes[item.id]" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6 位数字" required :disabled="checking===item.id"><button class="button" :disabled="!!checking">{{checking===item.id?'正在签到…':'签到'}}</button></div><small>可在预约开始前 20 分钟至开始后 15 分钟签到，以服务端时间为准。</small><p v-if="checkInMessage[item.id]" class="form-error" role="alert">{{checkInMessage[item.id]}}</p></form>
       <div v-else-if="item.status==='CHECKED_IN'" class="usage-entry"><p class="success-note" role="status">座位正在使用中。</p><RouterLink class="button" :to="`/seat-usage/${item.id}`">进入使用状态</RouterLink></div>
       <div v-else-if="item.status==='NO_SHOW'" class="no-show-note" role="status"><strong>未签到违约</strong><p>预约开始后 15 分钟内未签到，系统已取消预约、释放座位，并记录一次未签到违约。</p></div>
+      <button v-if="item.status==='CONFIRMED'&&item.stage==='PERSONAL'&&Date.parse(page.serverTime)<Date.parse(item.startAt)"
+        class="button secondary" :disabled="!!checking||cancelling" @click="cancelError='';target=item">取消预约</button>
       <button v-if="(caps?.canCreateReservation||caps?.canCreateDemoReservation)&&can('seats.availability.read')" class="button secondary" :disabled="hasPending" @click="repeat(item.id)">再次预约</button>
       <p v-else class="muted">本环境暂未开放预约创建，或当前账号没有所需权限。</p>
     </article>
