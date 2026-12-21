@@ -6,14 +6,7 @@ umask 077
 ssh-keygen -l -f /dev/stdin <<<"$1" >/dev/null
 docker compose version
 base=/opt/campusflow
-install -d -m 700 "$base"/{infra/stack,infra/delivery,state,infra/stack/backups}
-install -m 600 infra/stack/{compose.yml,init.sh,backup.sh,configure.py} "$base/infra/stack/"
-install -m 600 infra/delivery/{release.yml,smoke.sh} "$base/infra/delivery/"
-if [[ ! -e "$base/infra/stack/.env" ]]; then
-  python3 "$base/infra/stack/configure.py"
-fi
-CF_RELEASE=preflight docker compose --env-file "$base/infra/stack/.env" -p campusflow \
-  -f "$base/infra/stack/compose.yml" -f "$base/infra/delivery/release.yml" config -q
+bash infra/delivery/prepare.sh "$base"
 install -m 700 infra/delivery/release.sh /usr/local/sbin/campusflow
 if ! id -u cfdelivery >/dev/null 2>&1; then
   useradd --system --home-dir /var/lib/cfdelivery --shell /bin/sh cfdelivery

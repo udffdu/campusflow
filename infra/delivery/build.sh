@@ -43,9 +43,14 @@ for svc in platform seats rooms maintenance gateway web; do
   images+=("$tag")
 done
 export CF_RELEASE=$release
-python3 infra/stack/configure.py
-docker compose -p cf-ci -f infra/stack/compose.yml -f infra/delivery/release.yml up -d --pull never --no-build
-bash infra/delivery/smoke.sh "$release"
-docker compose -p cf-ci -f infra/stack/compose.yml -f infra/delivery/release.yml exec -T backup sh /backup.sh once
+bash infra/delivery/prepare.sh "$work/host"
+(
+  cd "$work/host"
+  compose() { docker compose --env-file infra/stack/.env -p cf-ci -f infra/stack/compose.yml -f infra/delivery/release.yml "$@"; }
+  compose up -d --pull never --no-build
+  compose exec -T --user postgres db test -r /docker-entrypoint-initdb.d/10-campusflow.sh
+  bash infra/delivery/smoke.sh "$release"
+  compose exec -T -e BACKUP_DIR=/tmp/ci-snapshots backup sh /backup.sh once
+)
 docker save "${images[@]}" | gzip -1 > images.tar.gz
 sha256sum images.tar.gz

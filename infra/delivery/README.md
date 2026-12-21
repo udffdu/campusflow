@@ -20,3 +20,5 @@
 - Ubuntu x86_64 需 Docker、Compose v2.24.4+、Python 3、curl、jq、sudo 和 OpenSSH。以 root 从审核后的仓库根目录运行 `bash infra/delivery/install.sh "ssh-ed25519 <公钥> campusflow-development"`。生产使用单独密钥和 campusflow-production 注释。脚本保留已有 .env。主机端脚本及 Compose 配置变更须单独审核安装。
 - GitHub development、production 均只允许 main 分支，分别配置 CF_HOST、CF_HOST_KEY（固定的 ssh-ed25519 主机公钥）、CF_SSH_KEY（专用私钥）。production 设置管理员为必需审批人，禁止自审和管理员绕过。部署用户没有交互式入口，只有强制发布命令。无需开放数据库、Docker 或额外 Web 端口。
 - 若首次发布失败，先排查网络、镜像、迁移和健康检查。请勿删除数据卷。历史记录中的 FAILED 后应有 recovered 或人工干预提示。制品过期后重新运行已通过的最新 main CI 以发起新一轮交付。
+- 若 PostgreSQL 在创建角色前因文件权限中断，重启时不会再次执行初始化脚本。先检查四库及对应角色均不存在，修正脚本读取权限后才可用 postgres 用户重放原始 init.sh。已有部分对象时停止并单独制定恢复计划。
+- 仅在首次安装已经收到经校验制品、没有健康版本、最后一条记录为该制品 FAILED 时，主机管理员可在修复原因后运行 `/usr/local/sbin/campusflow "retry-first <发布编号> <已核实的SHA-256>"`。不得用于跳过审批。脚本会重新比对本地镜像 ID 并执行完整健康检查。部署专用账号无此权限。

@@ -42,6 +42,13 @@ elif [[ $1 == rollback ]]; then
   [[ -n $previous ]] || { echo 'No previous healthy release' >&2; exit 1; }
   next=$previous
   log "rollback $current -> $next"
+elif [[ $1 =~ ^retry-first\ ($format)\ ([0-9a-f]{64})$ ]]; then
+  next=${BASH_REMATCH[1]}
+  digest=${BASH_REMATCH[2]}
+  # Host operator only. Never promote a different or previously rejected archive.
+  [[ -z ${SUDO_USER:-} && -z $current && $(cat "state/$next.sha256") == "$digest" ]]
+  [[ $(tail -1 state/history) == *" FAILED $next" ]]
+  log "retry-first $next sha256=$digest"
 elif [[ $1 =~ ^deploy\ ($format)\ ([0-9a-f]{64})$ ]]; then
   next=${BASH_REMATCH[1]}
   digest=${BASH_REMATCH[2]}
