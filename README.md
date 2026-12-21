@@ -111,6 +111,8 @@ docker compose up -d --build
 
 ## 延伸阅读
 
+- [开发环境自动部署、生产审批与应用回滚](infra/delivery/README.md)
+
 - [Windows 环境排错与数据库备份](infra/README.md)
 - [本地联调与验证记录](docs/process/local-integration-results.md)
 - [系统设计 · 登录、资源占用与实时更新](docs/architecture/local-integration.md)

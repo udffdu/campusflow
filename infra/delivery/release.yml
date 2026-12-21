@@ -1,0 +1,25 @@
+# This override is installed on the host. The deployment key cannot change mounts or commands.
+x-java: &java
+  build: !reset null
+  environment:
+    JAVA_TOOL_OPTIONS: "-Xms64m -Xmx320m -XX:ActiveProcessorCount=2"
+services:
+  platform:
+    <<: *java
+    image: campusflow/platform:${CF_RELEASE:?}
+  seats:
+    <<: *java
+    image: campusflow/seats:${CF_RELEASE:?}
+  rooms:
+    <<: *java
+    image: campusflow/rooms:${CF_RELEASE:?}
+  maintenance:
+    <<: *java
+    image: campusflow/maintenance:${CF_RELEASE:?}
+  gateway:
+    image: campusflow/gateway:${CF_RELEASE:?}
+    volumes: !reset []
+  web:
+    build: !reset null
+    image: campusflow/web:${CF_RELEASE:?}
+    volumes: !reset []

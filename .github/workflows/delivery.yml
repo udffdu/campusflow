@@ -1,0 +1,129 @@
+name: CampusFlow delivery
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Rollback {0}', inputs.target) || format('Release {0}', github.event.workflow_run.head_sha) }}
+on:
+  workflow_run:
+    workflows: ["Repository checks"]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Roll back to the previous healthy release
+        required: true
+        type: choice
+        options: [development, production]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_sha == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      release: ${{ steps.build.outputs.release }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: '**/pom.xml'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - id: build
+        name: Build and smoke-test all containers
+        run: |
+          release="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          bash infra/delivery/build.sh "$release"
+          digest=$(sha256sum images.tar.gz | cut -d' ' -f1)
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          printf 'Release `%s`\n\nSHA-256 `%s`\n' "$release" "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ${{ steps.build.outputs.release }}
+          path: images.tar.gz
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+  development:
+    needs: package
+    environment: development
+    concurrency: campusflow-development
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: ${{ needs.package.outputs.release }}
+      - name: Check main is current and deploy development
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ needs.package.outputs.release }}
+          DIGEST: ${{ needs.package.outputs.digest }}
+          CF_SSH_KEY: ${{ secrets.CF_SSH_KEY }}
+          CF_HOST: ${{ secrets.CF_HOST }}
+          CF_HOST_KEY: ${{ secrets.CF_HOST_KEY }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          bash infra/delivery/send.sh deploy
+
+  production:
+    needs: [package, development]
+    environment: production
+    concurrency: campusflow-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: ${{ needs.package.outputs.release }}
+      - name: Promote exactly the development artifact after approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ needs.package.outputs.release }}
+          DIGEST: ${{ needs.package.outputs.digest }}
+          CF_SSH_KEY: ${{ secrets.CF_SSH_KEY }}
+          CF_HOST: ${{ secrets.CF_HOST }}
+          CF_HOST_KEY: ${{ secrets.CF_HOST_KEY }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          bash infra/delivery/send.sh deploy
+
+  rollback:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    environment: ${{ inputs.target }}
+    concurrency: campusflow-${{ inputs.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Restore previous healthy release and verify it
+        env:
+          CF_SSH_KEY: ${{ secrets.CF_SSH_KEY }}
+          CF_HOST: ${{ secrets.CF_HOST }}
+          CF_HOST_KEY: ${{ secrets.CF_HOST_KEY }}
+        run: bash infra/delivery/send.sh rollback
