@@ -1,0 +1,10 @@
+{
+  "name":"dsh-campusflow",
+  "version":"0.1.1",
+  "description":"CampusFlow 座位、教室申请与报修助手",
+  "type":"module",
+  "main":"./index.mjs",
+  "files":["index.mjs","cordis.patch.yml"],
+  "engines":{"dsh":">=0.2.2-rc.1 <0.4.0"},
+  "dsh":{"name":"campusflow","bundle":{"patch":"./cordis.patch.yml"}}
+}

@@ -28,6 +28,7 @@ export function gateway(env=process.env) {
     ['/api/v1/',env.D_PROXY_TARGET||'http://127.0.0.1:8080']
   ]
   const listeners=new Set()
+  let agent
   async function stream(res,cookie){
     const valid=async()=>{
       try{
@@ -55,6 +56,12 @@ export function gateway(env=process.env) {
     if(tab!==undefined&&!idPattern.test(tab))return res.writeHead(400).end()
     const suffix=tab?'_'+tab:''
     const cookie=selectCookies(req.headers.cookie,suffix)
+    if(['/api/agent/chat','/api/agent/desktop'].includes(path) && env.VITE_LOCAL_STACK==='true'){
+      agent??=import('./agent/server.mjs').then(({assistant})=>assistant(targets,env,()=>{
+        for(const client of listeners)if(!client.writableNeedDrain)client.write('data: refresh\n\n')
+      }))
+      return void agent.then(handle=>handle(req,res,cookie,tab)).catch(()=>{if(!res.headersSent)res.writeHead(503);res.end()})
+    }
     if(path==='/api/live'&&req.method==='GET')return void stream(res,cookie)
     const route=targets.find(([prefix])=>path.startsWith(prefix))
     if(!route||path.includes('..')||!/^\/api\/[a-zA-Z0-9._/-]+$/.test(path))return res.writeHead(404).end()

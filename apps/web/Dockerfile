@@ -3,6 +3,7 @@ WORKDIR /build
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY gateway.mjs index.html tsconfig.json vite.config.ts ./
+COPY agent ./agent
 COPY src ./src
 ARG VITE_M3_INTEGRATION_APPROVED=false
 RUN VITE_M3_INTEGRATION_APPROVED=$VITE_M3_INTEGRATION_APPROVED npm run build
