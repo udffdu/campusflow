@@ -11,7 +11,8 @@ import java.util.*;
 public class Orders {
     public record Input(UUID roomId,String faultType,String description) {}
     private final JdbcTemplate db; private final ObjectMapper json; private final WorkOrderHistory history;
-    public Orders(JdbcTemplate db,ObjectMapper json,WorkOrderHistory history) { this.db=db;this.json=json;this.history=history; }
+    private final EvaluationView evaluations;
+    public Orders(JdbcTemplate db,ObjectMapper json,WorkOrderHistory history, EvaluationView evaluations) { this.db=db;this.json=json;this.history=history;this.evaluations=evaluations; }
     public Input validate(Input input) {
         if(input.roomId()==null || input.faultType()==null || !Set.of("LIGHTING","POWER","FURNITURE","HVAC","OTHER").contains(input.faultType()) || input.description()==null) throw new Failure(400,"INVALID_INPUT");
         String description=input.description().strip();int length=description.codePointCount(0,description.length());
@@ -58,6 +59,7 @@ public class Orders {
         if(rows.isEmpty()) throw new Failure(404,"NOT_FOUND");
         var result=rows.getFirst();
         MaintenanceSync.annotate(db,result);
+        evaluations.annotate(result, false);
         result.put("history",history.forOrder(id));
         return result;
     }

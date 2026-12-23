@@ -25,7 +25,11 @@ public class Lifecycle {
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final WorkOrderHistory history;
-    public Lifecycle(JdbcTemplate db,ObjectMapper json,WorkOrderHistory history) {this.db=db;this.json=json;this.history=history;}
+    private final EvaluationView evaluations;
+    public Lifecycle(JdbcTemplate db,ObjectMapper json,WorkOrderHistory history, EvaluationView evaluations) {
+        this.db=db;this.json=json;this.history=history;
+        this.evaluations=evaluations;
+    }
     private String encode(Object value) {try{return json.writeValueAsString(value);}catch(Exception e){throw new IllegalStateException(e);}}
     private Map<String,Object> row(java.sql.ResultSet rs,int n) throws java.sql.SQLException {
         var result=new LinkedHashMap<String,Object>();
@@ -50,7 +54,12 @@ public class Lifecycle {
         return order;
     }
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-    public Map<String,Object> detail(UUID actor,UUID id) {var result=find(actor,id,false);result.put("history",history.forOrder(id));return result;}
+    public Map<String,Object> detail(UUID actor,UUID id) {
+        var result=find(actor,id,false);
+        evaluations.annotate(result, true);
+        result.put("history",history.forOrder(id));
+        return result;
+    }
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Map<String,Object> list(UUID actor,int page,int size) {
         if(page<0||page>100000||size<1||size>100)throw new Failure(400,"INVALID_PAGE");

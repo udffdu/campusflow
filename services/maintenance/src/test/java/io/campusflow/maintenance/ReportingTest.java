@@ -46,6 +46,7 @@ class ReportingTest {
                         if(req.path("permission").asText().equals("maintenance.dispatch")) allowed=token.equals("dispatcher")||token.equals("dispatcher2");
                         if(req.path("permission").asText().equals("maintenance.repair")) allowed=Set.of("B","repair-other").contains(token);
                         if(req.path("permission").asText().equals("maintenance.accept")) allowed=Set.of("A","B").contains(token);
+                        if(req.path("permission").asText().equals("maintenance.evaluate")) allowed=token.equals("evalA");
                         if(mode.equals("revoked"))allowed=false;
                         if(mode.equals("scope") && req.has("departmentId")) allowed=false;
                         body=Map.of("allowed",allowed,"identity",Map.of("id",token.equals("B")||token.equals("dispatcher2")?B:A,"departmentId",token.equals("managerB")?DEP_B:DEP,"active",true,"roles",List.of(token.equals("global")||token.equals("adminWithoutPermission")?"ADMIN":"MEMBER")));
@@ -466,6 +467,27 @@ class ReportingTest {
     ResultActions move(UUID id,String user,String action,String key,long version,String remark) throws Exception {
         String path=action.equals("pass")||action.equals("reject")?"/work-orders/"+id+"/acceptance/"+action:"/repair/work-orders/"+id+"/"+action;
         return mvc.perform(csrf(post("/api/v1/maintenance"+path)).cookie(new Cookie("CF_SESSION",user)).header("Idempotency-Key",key).contentType("application/json").content(mapper.writeValueAsString(Map.of("expectedVersion",version,"remark",remark))));
+    }
+    @Test void evaluationWithoutReviewedStorageFailsClosedAfterRealLifecycle() throws Exception {
+        UUID id=assigned();
+        move(id,"B","start","s",2,"").andExpect(status().isOk());
+        move(id,"B","completion","c",3,"fixed").andExpect(status().isOk());
+        move(id,"A","pass","p",4,"").andExpect(status().isOk());
+        String path="/api/v1/maintenance/work-orders/"+id+"/evaluation";
+        var body=mapper.writeValueAsString(Map.of("expectedVersion",5,"rating",5));
+        // A may accept but has no evaluation permission. evalA is the same identity with an explicit grant.
+        mvc.perform(csrf(post(path)).cookie(new Cookie("CF_SESSION","A")).header("Idempotency-Key","e")
+                .contentType("application/json").content(body)).andExpect(status().isForbidden());
+        mvc.perform(csrf(post(path)).cookie(new Cookie("CF_SESSION","evalA")).header("Idempotency-Key","e")
+                .contentType("application/json").content(body)).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("EVALUATION_STORAGE_NOT_READY"));
+        assertThat(count("work_order_history")).isEqualTo(5);
+        assertThat(count("audit_outbox")).isEqualTo(5);
+        assertThat(count("lifecycle_results")).isEqualTo(3);
+        assertThat(count("maintenance_intents")).isEqualTo(2);
+        mvc.perform(get("/api/v1/maintenance/work-orders/"+id).cookie(new Cookie("CF_SESSION","A")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(5))
+                .andExpect(jsonPath("$.status").value("COMPLETED")).andExpect(jsonPath("$.evaluation").doesNotExist());
     }
     @Test void lifecycleFullChainAndOriginalReplay() throws Exception {
         UUID id=assigned();var started=node(move(id,"B","start","s",2,"").andExpect(status().isOk()));

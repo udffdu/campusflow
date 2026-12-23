@@ -1,6 +1,6 @@
 {
   "register_status": "baseline_frozen",
-  "coverage_note": "D、M1、M2、M3、跨模块占用链路与工程实践共 35 条已登记，2026-12-23 冻结基线：33 条 implemented（均有实现与验证引用），CF-M3-006 超时升级与 CF-M3-007 完工评价按计划未实现，明确保留为 planned。跨模块状态写回见 docs/process/local-integration-results.md；交付流水线见 infra/delivery/README.md。待组内评审确认后，再由各模块负责人将基线由 proposed 改为 accepted，并把已复验条目改为 verified。",
+  "coverage_note": "D、M1、M2、M3、跨模块占用链路与工程实践共 35 条已登记，2026-12-23 冻结基线：33 条 implemented（均有实现与验证引用），冻结时 CF-M3-006 与 CF-M3-007 为 planned。当前 007 已通过前后端隔离范围的人工验收，仍为 in_progress，真实持久化与 D 联调待完成。跨模块状态写回见 docs/process/local-integration-results.md；交付流水线见 infra/delivery/README.md。待组内评审确认后，再由各模块负责人将基线由 proposed 改为 accepted，并把已复验条目改为 verified。",
   "requirements": [
     {
       "id": "CF-M2-001",
@@ -525,14 +525,32 @@
       "module": "M3",
       "title": "完工评价",
       "baseline_status": "proposed",
-      "status": "planned",
+      "status": "in_progress",
       "acceptance": [
         "需确认评分与文字范围、评价次数和修改策略",
         "仅授权报修人对已完成工单评价；越权及重复评价按确认规则拒绝"
       ],
-      "implementation": [],
-      "verification": [],
-      "progress_note": "保留后续需求；未实现，规则待确认。"
+      "implementation": [
+        "services/maintenance/src/main/java/io/campusflow/maintenance/Api.java",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/Evaluation.java",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/EvaluationStore.java",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/EvaluationView.java",
+        "contracts/m3-repair-api.md",
+        "apps/web/src/components/WorkOrderEvaluation.vue",
+        "apps/web/src/components/WorkOrderHistory.vue",
+        "apps/web/src/maintenance.ts",
+        "apps/web/src/maintenance-env.d.ts",
+        "apps/web/src/views/MyReportsView.vue",
+        "apps/web/src/views/ManagementView.vue",
+        "apps/web/src/views/MyRepairsView.vue"
+      ],
+      "verification": [
+        "services/maintenance/src/test/java/io/campusflow/maintenance/EvaluationTest.java",
+        "services/maintenance/src/test/java/io/campusflow/maintenance/ReportingTest.java",
+        "apps/web/src/components/WorkOrderEvaluation.test.ts",
+        "docs/process/M3/m3-final-validation.md"
+      ],
+      "progress_note": "内部按原报修人一次、1–5 整数评分、可选纯文本最多 500 码点、不可编辑开发。1A 仅不依赖新迁移的后端部分通过用户验收。1B 的详情、分角色展示和提交重试已通过用户对当前隔离范围的验收。提交开关默认关闭，存储未接入时服务端拒绝写入。V6、格式扩展与 D 权限待评审，真实持久化与联调未完成。"
     },
     {
       "id": "CF-M1-001",

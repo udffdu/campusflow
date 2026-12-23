@@ -8,7 +8,8 @@ import java.util.*;
 @Service
 public class Management {
     private final JdbcTemplate db; private final WorkOrderHistory history;
-    public Management(JdbcTemplate db,WorkOrderHistory history) { this.db=db;this.history=history; }
+    private final EvaluationView evaluations;
+    public Management(JdbcTemplate db,WorkOrderHistory history, EvaluationView evaluations) { this.db=db;this.history=history;this.evaluations=evaluations; }
     private String scope(DClient.Actor actor,List<Object> args) {
         if(actor.admin()) return "true"; // ADMIN still requires D allowed=true for maintenance.read.scope.
         args.add(actor.departmentId()); return "department_id=?";
@@ -37,6 +38,9 @@ public class Management {
         List<Object> args=new ArrayList<>();String where=scope(actor,args);args.add(id);
         var rows=db.query("select id,room_id,fault_type,description,status,created_at,assignee_id,dispatcher_id,assigned_at,updated_at,version from work_orders where "+where+" and id=?",this::row,args.toArray());
         if(rows.isEmpty()) throw new Failure(404,"NOT_FOUND");
-        var result=rows.getFirst();MaintenanceSync.annotate(db,result);result.put("history",history.forOrder(id));return result;
+        var result=rows.getFirst();
+        MaintenanceSync.annotate(db,result);
+        if (actor.canDispatch()) evaluations.annotate(result, actor.id().equals(result.get("assigneeId")));
+        result.put("history",history.forOrder(id));return result;
     }
 }

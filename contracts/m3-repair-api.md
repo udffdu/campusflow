@@ -30,3 +30,14 @@ remark 使用 Java strip 去首尾空白，最多 1000 Unicode 码点，必填�
 ## 外部评审与后续
 
 D 确认 maintenance.repair 和 maintenance.accept 角色映射；A 共同评审 V4 和查询/界面扩展；M1 共同确定来源版本、即时下架窗口、重试查询及免违约。管理员代验、改派、取消、超时和评价不隐式加入本轮。
+
+## CF-M3-007 · 评价后端 1A（本地实现边界，待评审）
+
+前文为首次 Review 记录。当前主干联动见[接入契约](local-integration.md)。本节为评价增量，未修改既有五状态与 Format v1。真实存储和 D 独立授权未就绪，不能成功创建评价。
+
+- `POST /api/v1/maintenance/work-orders/{id}/evaluation`。禁止查询参数。M3 独立 CSRF、CF_SESSION、Idempotency-Key 和 JSON 规则沿用上文。必须由 D 明确允许 `maintenance.evaluate`。仅真实报修人可以评价已完成工单，禁止自评。
+- 请求示例 `{"expectedVersion":5,"rating":5,"comment":"及时修复"}`。版本为正整数，评分为 1 至 5 的 JSON 整数，不接受小数或数字字符串。文字可省略，null 和去首尾空白后的空串等价，最多 500 个 Unicode 码点。按纯文本处理。拒绝额外字段。
+- 401 会话无效，403 权限、CSRF 或自评失败，404 非本人或不存在，400 请求无效，409 未完成、版本冲突、不同内容复用幂等键或重复评价。D 不可用时拒绝请求。授权有效且工单可评但存储未接入时返回 503 `EVALUATION_STORAGE_NOT_READY`。现有详情无存储时不返回评价字段，不能由此推断允许提交。
+- 仅在存储接口的测试替身下验证成功响应。200 返回 `id/status/version/updatedAt/evaluation`，评价包含 `rating/comment/createdAt`。同一报修人、工单、动作和键重试先复核权限与归属，再比较含原版本号的规范化请求，原样重放首次响应。不同键不能重复评价。
+- 详情沿用原接口。本人详情和范围内兼具调度权限的管理详情可见全文。维修详情只返回评分，调度员兼任该单维修人时管理详情同样只返回评分。缺少调度权限证明的管理详情不展示评价。现有列表、历史备注和审计不返回评价文字。
+- 待 M3 评审的扩展包括 `EVALUATED` 历史、可选 `evaluation` 详情及新表。评价成功时主状态保持 COMPLETED，版本加一，更新服务端时间，历史的前后状态相同，复用 lifecycle_results、audit_outbox。无新增座位同步意图或通知。新表实现需使用同一个 M3 数据源和本地事务。

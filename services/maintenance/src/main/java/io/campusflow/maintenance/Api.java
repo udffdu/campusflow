@@ -8,7 +8,8 @@ import java.util.*;
 @RequestMapping("/api/v1/maintenance")
 class Api {
     private final DClient d; private final Orders orders;
-    Api(DClient d,Orders orders) { this.d=d;this.orders=orders; }
+    private final Evaluation evaluation;
+    Api(DClient d,Orders orders,Evaluation evaluation) { this.d=d;this.orders=orders;this.evaluation=evaluation; }
     private String token(HttpServletRequest request) {
         if(request.getCookies()!=null) for(var c:request.getCookies()) if(c.getName().equals("CF_SESSION")) return c.getValue();
         return null;
@@ -24,6 +25,14 @@ class Api {
         var scoped=d.authorize(token,"maintenance.report",room.departmentId());
         if(!actor.id().equals(scoped.id())) throw new Failure(403,"ACCESS_DENIED");
         return ResponseEntity.status(201).contentType(MediaType.APPLICATION_JSON).cacheControl(CacheControl.noStore()).body(orders.create(scoped,room,key,valid));
+    }
+    @PostMapping("/work-orders/{id}/evaluation")
+    ResponseEntity<String> evaluate(@PathVariable UUID id, @RequestBody Evaluation.Input input,
+            @RequestHeader(value="Idempotency-Key", required=false) String key, HttpServletRequest req) {
+        params(req, Set.of());
+        var actor = d.authorize(token(req), "maintenance.evaluate", null);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).cacheControl(CacheControl.noStore())
+                .body(evaluation.submit(actor.id(), id, key, input));
     }
     @GetMapping("/work-orders") Map<String,Object> list(@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size,HttpServletRequest req) {
         var actor=d.authorize(token(req),"maintenance.read.own",null);params(req,Set.of("page","size"));return orders.list(actor.id(),page,size);

@@ -11,7 +11,7 @@ import java.util.*;
 
 @Component
 public class DClient {
-    public record Actor(UUID id, UUID departmentId, boolean admin) {}
+    public record Actor(UUID id, UUID departmentId, boolean admin, boolean canDispatch) {}
     public record Room(UUID id, UUID departmentId, long version) {}
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).followRedirects(HttpClient.Redirect.NEVER).build();
     private final ObjectMapper mapper; private final String base,key;
@@ -53,7 +53,12 @@ public class DClient {
             if(!identity.path("roles").isArray()) throw new IllegalArgumentException();
             for(var role:identity.path("roles")) if(role.asText().equals("ADMIN")) admin=true;
             if(department!=null && !admin && !department.equals(dep)) throw new Failure(403,"ACCESS_DENIED");
-            return new Actor(id,dep,admin);
+            boolean canDispatch = false;
+            if (identity.path("permissions").isArray()) {
+                for (var p : identity.path("permissions"))
+                    if ("maintenance.dispatch".equals(p.textValue())) canDispatch = true;
+            }
+            return new Actor(id,dep,admin,canDispatch);
         } catch(Failure e) { throw e; } catch(Exception e) { throw new Failure(503,"D_INVALID_RESPONSE"); }
     }
     public Room room(UUID id) {
