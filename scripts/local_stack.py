@@ -86,7 +86,7 @@ def build():
         if os.getenv("CF_MAVEN_OFFLINE")=="1":
             args.append("-o")
         subprocess.run(args, check=True)
-    if not (ROOT/"apps/web/node_modules/vite/bin/vite.js").exists():
+    if not all((ROOT/"apps/web/node_modules"/path).exists() for path in ("vite/bin/vite.js","@deepseek-ai/dsh-tools/package.json")):
         subprocess.run(["npm.cmd" if os.name=="nt" else "npm","ci"],cwd=ROOT/"apps/web",check=True)
 
 
@@ -143,9 +143,16 @@ def backup():
     print("Snapshot ready",directory/stamp,flush=True)
 
 
-def serve(keys,auto_backup=False):
+def web_command(agent_file=None):
+    cmd = ["node"]
+    if agent_file is not None and agent_file.is_file():
+        cmd.append(f"--env-file={agent_file}")
+    return [*cmd, "node_modules/vite/bin/vite.js", "--host", HOST, "--strictPort"]
+
+
+def serve(keys,auto_backup=False,agent_file=None):
     procs = {}
-    clean = {k:v for k,v in os.environ.items() if not k.startswith(
+    clean = {k:v for k,v in os.environ.items() if k not in ("DEEPSEEK_API_KEY","DASHSCOPE_API_KEY") and not k.startswith(
         ("SPRING_", "M1_", "M2_", "M3_", "ROOMS_", "PLATFORM_", "VITE_", "DATABASE_", "BOOTSTRAP_", "PGPASSWORD",
          "JAVA_TOOL_OPTIONS", "D_PROXY_TARGET", "PORT", "SERVER_"))}
     next_backup=0
@@ -162,8 +169,14 @@ def serve(keys,auto_backup=False):
                 procs[8080+index] = subprocess.Popen(["java","-jar",str(jar)],cwd=ROOT,
                     env={**clean,**service_env(module,keys)},stdout=log,stderr=subprocess.STDOUT)
         with (HOME/"web.log").open("w") as log:
-            procs[5173] = subprocess.Popen(["node","node_modules/vite/bin/vite.js","--host",HOST,"--strictPort"],
-                cwd=ROOT/"apps/web",env=dict(clean,VITE_M3_INTEGRATION_APPROVED="true", VITE_LOCAL_STACK="true"),stdout=log,stderr=subprocess.STDOUT)
+            # Only normal local startup opts in. Isolated tests never load developer model credentials.
+            web_env = dict(clean, VITE_M3_INTEGRATION_APPROVED="true", VITE_LOCAL_STACK="true")
+            if agent_file is not None:
+                for key in ("DEEPSEEK_API_KEY", "DASHSCOPE_API_KEY"):
+                    if os.getenv(key):
+                        web_env[key] = os.environ[key]
+            procs[5173] = subprocess.Popen(web_command(agent_file), cwd=ROOT/"apps/web",
+                                           env=web_env, stdout=log, stderr=subprocess.STDOUT)
         pending = set(procs)
         deadline = time.monotonic()+120
         while not stop.exists():
@@ -221,4 +234,4 @@ if __name__ == "__main__":
             keys=config()
             databases(keys)
             if args.command=="start":
-                serve(keys,auto_backup=True)
+                serve(keys,auto_backup=True,agent_file=ROOT/".env.agent.local")

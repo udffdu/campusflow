@@ -116,5 +116,6 @@ docker compose up -d --build
 - [Windows 环境排错与数据库备份](infra/README.md)
 - [本地联调与验证记录](docs/process/local-integration-results.md)
 - [系统设计 · 登录、资源占用与实时更新](docs/architecture/local-integration.md)
+- [智能助手 · 业务需求、架构图与对话流程](docs/architecture/agent.md)
 - [跨模块接口与数据约定](contracts/local-integration.md)
 - [容器运行指南 · HTTPS、备份与恢复](infra/stack/README.md)
