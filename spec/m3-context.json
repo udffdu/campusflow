@@ -2,6 +2,16 @@
   "module": "M3",
   "purpose": "Persist stable task context without accepting unresolved business proposals",
   "authorization": {
+    "current_stage": "M3_evaluation_escalation_peer_review_pending",
+    "previous_stage": "1A_1B_2A_2B_2C_2D_user_accepted_isolated_scope_only",
+    "business_implementation_authorized": false,
+    "requirement_ids": ["CF-M3-007", "CF-M3-006"],
+    "current_task_scope": ["M3_schema_and_business_rules_review_document", "requirements_tracking"],
+    "current_task_exclusions": ["schema_changes", "evaluation_changes", "production_escalation_persistence", "production_scheduler_activation", "real_outbound_delivery", "manual_escalation", "D_changes", "server_access", "commit", "push"],
+    "current_task_review": "docs/requirements/m3-evaluation-escalation-review.md",
+    "stop_after": "prepare_peer_review_document"
+  },
+  "historical_authorization": {
     "current_stage": "rebuild_six_stages_user_accepted_local_commit_only",
     "business_implementation_authorized": true,
     "current_task_scope": [
@@ -51,6 +61,12 @@
     "Preserve unfinished requirements and distinguish proposed rules, implementation and verified evidence"
   ],
   "dependency_snapshot": {
+    "basis": "GitHub main 9bac04d",
+    "D_existing": ["session_authorization", "six_maintenance_permissions", "repair_directory_search_and_check", "notifications", "central_audit"],
+    "D_pending": ["maintenance.evaluate_and_REPORTER", "session_permissions_and_revocation", "evaluation_audit_confirmation", "escalation_recipients_and_system_actor", "escalation_management_visibility", "background_service_authorization_and_rate_limits"],
+    "M1": "Only START and PASS create occupancy intents. Evaluation and escalation must not send new intents."
+  },
+  "historical_dependency_snapshot": {
     "basis": "local repository source inspection; recheck before integration",
     "D_existing": [
       "session_authorization",
@@ -67,6 +83,13 @@
     "M1": "Maintenance block contract is a draft; outside current reporting/query/dispatch implementation scope"
   },
   "pending_human_decisions": [
+    "M3 escalation timing, scheduling, round rules, storage and delivery review",
+    "D-M3-10 escalation recipients and D-M3-11 system audit identity",
+    "M3 schema and Format review for evaluation",
+    "D-M3-09 permission mapping and audit contract",
+    "Human acceptance before continuation"
+  ],
+  "historical_pending_decisions": [
     "D business permission registration and role mapping review",
     "Shared ingress and M3 independent CSRF integration review",
     "Dedicated database role provisioning and peer schema review",
@@ -82,11 +105,13 @@
     "format": "contracts/m3-work-order-format-v1.md",
     "reporting_decisions": "docs/requirements/m3-reporting-decisions.md",
     "reconstruction": "docs/process/M3/m3-reconstruction-plan.md",
-    "verification": "docs/process/M3/m3-rebuild-dispatch-task3-validation.md",
+    "verification": "docs/process/M3/m3-final-validation.md",
+    "D_handoff": "docs/requirements/m3-d-capability-requests.md",
+    "evaluation_contract": "contracts/m3-repair-api.md",
     "candidate_port": "contracts/m3-candidate-port.md"
   },
   "change_policy": "Update this context when the user explicitly changes scope or rules; external contracts and schema changes still require affected-owner review. Do not infer acceptance from a recommendation.",
-  "B_current_work": {
+  "B_historical_work": {
     "date": "2026-11-03",
     "authorized_by": "current user requested B development",
     "scope": [
