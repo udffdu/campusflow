@@ -1,6 +1,6 @@
 {
-  "register_status": "partial_draft",
-  "coverage_note": "D、M1、M2、M3 和跨模块占用链路已登记。2026-12-20 本地集成版支持统一登录、持久化与状态写回，详见 docs/process/local-integration-results.md。原进度说明保留阶段背景。组内评审、真实 SMTP、生产部署及其他未完成需求仍待验收。",
+  "register_status": "baseline_frozen",
+  "coverage_note": "D、M1、M2、M3、跨模块占用链路与工程实践共 35 条已登记，2026-12-23 冻结基线：33 条 implemented（均有实现与验证引用），CF-M3-006 超时升级与 CF-M3-007 完工评价按计划未实现，明确保留为 planned。跨模块状态写回见 docs/process/local-integration-results.md；交付流水线见 infra/delivery/README.md。待组内评审确认后，再由各模块负责人将基线由 proposed 改为 accepted，并把已复验条目改为 verified。",
   "requirements": [
     {
       "id": "CF-M2-001",
@@ -76,7 +76,7 @@
       "module": "M2",
       "title": "审批与实际占用协调",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "acceptance": [
         "仅在 M1 确认占用成功后展示已批准",
         "资源冲突不会覆盖个人预约",
@@ -256,7 +256,7 @@
       "module": "ENG",
       "title": "版本管理与人机协作",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "acceptance": [
         "规则、需求、决策和代码随迭代提交",
         "AI 变更经人工验收，PR 经其他成员评审",
@@ -268,14 +268,22 @@
         "CONTRIBUTING.md",
         "docs/architecture/adr-0001-repository-and-services.md"
       ],
-      "verification": []
+      "verification": [
+        "AGENTS.md",
+        "CONTRIBUTING.md",
+        "docs/process/m1-review.md",
+        "docs/process/m1-pr3-review-fixes.md",
+        "docs/process/m2-pr4-review-fixes.md",
+        "docs/process/pr4-conflict-resolution.md",
+        "docs/requirements/risks-and-ethics.md"
+      ]
     },
     {
       "id": "CF-ENG-002",
       "module": "ENG",
       "title": "构建、测试与完整交付流水线",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "acceptance": [
         "提交和 PR 触发真实构建测试，失败阻断后续阶段和合并",
         "测试环境自动部署全部模块",
@@ -286,16 +294,24 @@
         ".github/workflows/repository-checks.yml",
         "services/platform/pom.xml",
         "services/platform/src/main/resources/db/migration",
-        "apps/web/package-lock.json"
+        "apps/web/package-lock.json",
+        ".github/workflows/delivery.yml",
+        "infra/delivery",
+        "infra/compose.yml",
+        "infra/stack"
       ],
-      "verification": []
+      "verification": [
+        "docs/process/local-integration-results.md",
+        "infra/delivery/README.md",
+        "infra/stack/README.md"
+      ]
     },
     {
       "id": "CF-ENG-003",
       "module": "ENG",
       "title": "数据库演进与有效测试",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "acceptance": [
         "版本化迁移可从空库重放至最新，重复执行迁移工具安全",
         "幂等种子与业务数据分离",
@@ -306,9 +322,22 @@
         ".github/workflows/repository-checks.yml",
         "services/platform/pom.xml",
         "services/platform/src/main/resources/db/migration",
-        "apps/web/package-lock.json"
+        "apps/web/package-lock.json",
+        "services/seats/src/main/resources/db/migration",
+        "services/rooms/src/main/resources/db/migration",
+        "services/maintenance/src/main/resources/db/migration",
+        "scripts/check_m1_core_mutations.py",
+        "scripts/check_m1_submit_mutations.py",
+        "scripts/check_m1_checkin_mutations.py",
+        "scripts/check_m3_repair_mutation.py"
       ],
-      "verification": []
+      "verification": [
+        "docs/process/m1-core-validation.md",
+        "docs/process/m1-storage-validation.md",
+        "docs/process/m1-no-show-validation.md",
+        "docs/process/m2-validation.md",
+        "docs/process/local-integration-results.md"
+      ]
     },
     {
       "id": "CF-D-005",
@@ -398,7 +427,7 @@
       "module": "M3",
       "title": "管理员派单",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "acceptance": [
         "具有派单业务权限且覆盖工单范围的管理员，只能向有效合资格且范围匹配的维修人员派单；资格接口待 D 评审",
         "派单原子记录人员、真实操作者、时间、状态历史和版本；无权限、非法状态、过期版本均拒绝",
@@ -510,7 +539,7 @@
       "module": "M1",
       "title": "有权限的可预约座位搜索",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "responsibility": "A",
       "acceptance": [
         "指定时段的结果仅包含权限范围内、完整时段开放且基础有效的座位，排除有效个人预约、M2占用和M3维修限制",
@@ -547,7 +576,7 @@
       "module": "M1",
       "title": "预约时间与可配置窗口",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "responsibility": "A",
       "acceptance": [
         "起止时间按Asia/Shanghai为整点且结束晚于开始，单次默认最多4小时并可配置",
@@ -575,7 +604,7 @@
       "module": "M1",
       "title": "创建预约与本人时段互斥",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "responsibility": "A",
       "acceptance": [
         "以已验证会话确定预约用户，不接受请求体伪造身份；D不可用时拒绝受保护写入",
@@ -614,7 +643,7 @@
       "module": "M1",
       "title": "并发幂等与失败原子性",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "responsibility": "A",
       "acceptance": [
         "两个独立数据库连接同时争抢同座位，或同用户跨教室申请重叠时段，最多一份成功",
@@ -651,7 +680,7 @@
       "module": "M1",
       "title": "外部占用维修限制与来源追溯",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "responsibility": "A",
       "acceptance": [
         "通过真实网络调用接收M2整室占用/释放和M3维修限制/解除，来源由服务身份验证并追溯至具体申请或工单",
@@ -687,7 +716,7 @@
       "module": "M1",
       "title": "本人历史查询与再次预约",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "responsibility": "A",
       "acceptance": [
         "仅能查询本人授权记录，访问他人记录拒绝或返回404，不泄露他人身份",
@@ -729,7 +758,7 @@
       "module": "M1",
       "title": "每日教室编码与签到",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "responsibility": "B",
       "acceptance": [
         "Web端可使用每天更新且与教室关联的编码签到；编码不能用于错误教室或错误日期",
@@ -765,7 +794,7 @@
       "module": "M1",
       "title": "预约前十五分钟提醒",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "responsibility": "B",
       "acceptance": [
         "通过服务端时钟在预约前15分钟触发符合条件预约的提醒，经已评审通知渠道实际接收验证",
@@ -800,7 +829,7 @@
       "module": "M1",
       "title": "开始后十分钟未签到提醒",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "responsibility": "B",
       "acceptance": [
         "开始后10分钟仍未签到的有效预约触发再次提醒，已签到记录不触发",
@@ -834,7 +863,7 @@
       "module": "M1",
       "title": "未签到自动取消释放及违约",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "responsibility": "B",
       "acceptance": [
         "开始后15分钟仍未签到按已评审边界自动取消、释放对应个人占用、提醒并记录一次违约",
@@ -870,7 +899,7 @@
       "module": "M1",
       "title": "运营预约查询与统计",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "responsibility": "B",
       "acceptance": [
         "授权管理员可查看其管理范围内教室及座位预约情况，未授权或越范围请求拒绝",
@@ -902,7 +931,7 @@
       "module": "M1",
       "title": "配置和公共层能力对接",
       "baseline_status": "proposed",
-      "status": "in_progress",
+      "status": "implemented",
       "responsibility": "A/B/D",
       "acceptance": [
         "管理员可通过已评审的配置管理方式调整预约窗口和单次时长，更新后行为与参数一致",
