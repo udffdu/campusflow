@@ -1,6 +1,6 @@
 {
   "register_status": "baseline_frozen",
-  "coverage_note": "D、M1、M2、M3、跨模块占用链路与工程实践共 35 条已登记，2026-12-23 冻结基线：33 条 implemented（均有实现与验证引用），冻结时 CF-M3-006 与 CF-M3-007 为 planned。当前 007 已通过前后端隔离范围的人工验收，仍为 in_progress，真实持久化与 D 联调待完成。跨模块状态写回见 docs/process/local-integration-results.md；交付流水线见 infra/delivery/README.md。待组内评审确认后，再由各模块负责人将基线由 proposed 改为 accepted，并把已复验条目改为 verified。",
+  "coverage_note": "D、M1、M2、M3、跨模块占用链路与工程实践共 35 条已登记，2026-12-23 冻结基线：33 条 implemented（均有实现与验证引用），冻结时 CF-M3-006 与 CF-M3-007 为 planned。当前 006 已完成超时扫描、单轮处理、管理展示和后台调度的隔离验证，007 已通过前后端隔离范围的人工验收，两者仍为 in_progress，真实持久化与 D 联调待完成。跨模块状态写回见 docs/process/local-integration-results.md；交付流水线见 infra/delivery/README.md。待组内评审确认后，再由各模块负责人将基线由 proposed 改为 accepted，并把已复验条目改为 verified。",
   "requirements": [
     {
       "id": "CF-M2-001",
@@ -511,14 +511,33 @@
       "module": "M3",
       "title": "超时升级",
       "baseline_status": "proposed",
-      "status": "planned",
+      "status": "in_progress",
       "acceptance": [
         "需冻结计时起点、阈值、接收人和返修轮次规则",
         "按工单阶段轮次去重，重启重扫不重复升级，权限与通知故障可追溯"
       ],
-      "implementation": [],
-      "verification": [],
-      "progress_note": "保留后续需求；未实现，规则待确认。"
+      "implementation": [
+        "services/maintenance/src/main/java/io/campusflow/maintenance/EscalationScan.java",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/EscalationPreparation.java",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/EscalationProcessor.java",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/EscalationStore.java",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/EscalationSchedule.java",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/EscalationView.java",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/Management.java",
+        "services/maintenance/src/main/java/io/campusflow/maintenance/ManagementApi.java",
+        "apps/web/src/views/ManagementView.vue",
+        "apps/web/src/components/WorkOrderEscalation.vue",
+        "contracts/m3-repair-api.md"
+      ],
+      "verification": [
+        "services/maintenance/src/test/java/io/campusflow/maintenance/EscalationTest.java",
+        "services/maintenance/src/test/java/io/campusflow/maintenance/EscalationProcessorTest.java",
+        "services/maintenance/src/test/java/io/campusflow/maintenance/EscalationScheduleTest.java",
+        "services/maintenance/src/test/java/io/campusflow/maintenance/EscalationViewTest.java",
+        "apps/web/src/components/WorkOrderEscalation.test.ts",
+        "docs/process/M3/m3-final-validation.md"
+      ],
+      "progress_note": "2A、2B、2C、2D 已通过用户对隔离范围的验收。后台调度已做本机定时器及临时 PostgreSQL 验证，默认关闭。正式时限、调度策略、权限、升级持久化、跨进程恢复、D 联调与投递仍待完成。"
     },
     {
       "id": "CF-M3-007",

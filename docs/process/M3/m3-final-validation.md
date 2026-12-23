@@ -66,3 +66,129 @@ npm.cmd run build
 5. 核对仅有验收权、他人、撤权、过期和重复评价等路径。存储未就绪时禁止显示提交成功。切换用户或工单后旧请求不得更新当前页面。
 
 本轮测试在 Vitest 和 happy-dom 中挂载真实 Vue 页面和客户端，使用测试身份、路由与 HTTP 替身。未执行真实浏览器、真实 D 登录授权、前后端联调、评价落库、远程 CI 或部署。CF-M3-007 保持 `in_progress`。
+
+## CF-M3-006 · 超时识别与升级准备 2A（2026-12-24，用户已验收当前隔离范围）
+
+继续使用上述 1A、1B 工作目录。仅新增[只读扫描](../../../services/maintenance/src/main/java/io/campusflow/maintenance/EscalationScan.java)、[升级准备与 D 适配口](../../../services/maintenance/src/main/java/io/campusflow/maintenance/EscalationPreparation.java)及[专项测试](../../../services/maintenance/src/test/java/io/campusflow/maintenance/EscalationTest.java)。[规则和待决项](../../requirements/m3-joint-decisions.md) · [D 交接](../../requirements/m3-d-capability-requests.md)
+
+### 本地复现
+
+从仓库根目录使用前述 Maven、JDK 与缓存。只启动本机回环临时库。
+
+~~~powershell
+mvn -o "-Dmaven.repo.local=D:/CampusFlow-Tools/m2/repository" "-DargLine=-Djava.io.tmpdir=D:/CampusFlow-Tools/tmp" -B -ntp -f services/maintenance/pom.xml "-Dtest=EscalationTest" test
+mvn -o "-Dmaven.repo.local=D:/CampusFlow-Tools/m2/repository" "-DargLine=-Djava.io.tmpdir=D:/CampusFlow-Tools/tmp" -B -ntp -f services/maintenance/pom.xml verify
+~~~
+
+| 检查 | 观察结果 |
+| --- | --- |
+| 首轮专项 | 7 项中 1 项报 IDEMPOTENCY_CONFLICT。不同测试工单复用了派单键，独立的 dispatch_results 不随工单级联清空。修正临时库隔离，每单使用独立键，保留断言并增加已超时工单返工测试 |
+| 专项复测 | 8/8 通过。PostgreSQL 17.11 临时空库成功应用 V1–V5，未新增迁移 |
+| 轮次反证 | 临时将进入阶段的真实历史 ID 替换为每次随机的 UUID。使用同一 Maven 前缀运行 `"-Dtest=EscalationTest#rescanPreservesRoundAcrossNewScannerAndNonTransitionUpdates" test`。1 项按预期失败，候选轮次 ID 与数据库历史不符。恢复后 SHA-256 与实验前一致 |
+| 恢复后全量 | EligibilityGuardTest 3、EscalationTest 8、EvaluationTest 10、ReportingTest 38，共 59 项通过，失败、错误、跳过均为 0，构建成功 |
+
+### 人工验收要点
+
+1. 运行专项命令，在 `services/maintenance/target/surefire-reports` 核对 8 项结果。检查到期前、恰好到期和到期后边界，四阶段起点和限时独立。测试短时限与时间移动只存在于测试代码。
+2. 在 `lifecycleStartsNewRoundsWithoutChangingTheOrder` 和 `reworkDoesNotInheritAnOverdueRepairDeadline` 中核对真实业务服务的创建、派单、开始、完工、驳回、再次完工、验收。返工不继承旧逾期，验收通过后不再入选。七步后版本为 7、历史 7 条、座位意图 2 条。
+3. 核对新扫描器复扫相同轮次、非状态更新、缺少或错误历史、空页游标。`planUsesStoredScopeAndHasNoBusinessSideEffects` 重复准备仍只有创建历史与创建审计各一条，没有新增通知或座位意图。
+4. 核对未配置适配器、空结果、部分结果、错误范围、未授权、D 故障、缺少系统身份及目录查询期间发生派单。均未产生可用升级计划，伪造范围在查目录前被拒绝。
+
+### 证据边界
+
+数据库与内部业务服务真实运行，身份上下文、派单资格和 D 目录、系统身份由测试提供。无新增 HTTP 入口或页面。重建扫描器只能验证稳定标识，无法证明跨进程重启或并发执行时只落一次库。未评审或未验证的部分包括最终时限、D 真实接入、升级存储与事务去重、失败留痕、调度、投递和重试。本次没有执行真实升级，CF-M3-006 保持 `in_progress`。
+
+## CF-M3-006 · 超时升级处理 2B（2026-12-24，用户已验收当前隔离范围）
+
+[单轮处理器](../../../services/maintenance/src/main/java/io/campusflow/maintenance/EscalationProcessor.java) · [存储接口](../../../services/maintenance/src/main/java/io/campusflow/maintenance/EscalationStore.java) · [专项测试](../../../services/maintenance/src/test/java/io/campusflow/maintenance/EscalationProcessorTest.java) · [用户授权及处理规则](../../requirements/m3-joint-decisions.md) · [D-M3-10/11](../../requirements/m3-d-capability-requests.md)
+
+### 本地复现
+
+沿用前述 JDK 27、Maven 3.9.11 及本机依赖缓存。在仓库根目录执行。
+
+~~~powershell
+mvn -o "-Dmaven.repo.local=D:/CampusFlow-Tools/m2/repository" "-DargLine=-Djava.io.tmpdir=D:/CampusFlow-Tools/tmp" -B -ntp -f services/maintenance/pom.xml "-Dtest=EscalationProcessorTest" test
+mvn -o "-Dmaven.repo.local=D:/CampusFlow-Tools/m2/repository" "-DargLine=-Djava.io.tmpdir=D:/CampusFlow-Tools/tmp" -B -ntp -f services/maintenance/pom.xml verify
+~~~
+
+| 检查 | 实际结果 |
+| --- | --- |
+| 初次专项 | 10/10 通过，随后增加通知重试和存储冲突两个场景 |
+| 故意破坏并发去重 | 临时移除处理器中的 `store.recorded` 判断，使用同一 Maven 前缀运行 `"-Dtest=EscalationProcessorTest#concurrentPreparationsCommitOnlyOneRound" test`。1 项失败，两个线程均返回 RECORDED，预期其中一个为 ALREADY_RECORDED。恢复后处理器 SHA-256 与实验前一致 |
+| 恢复后专项 | 12/12 通过。PostgreSQL 17.11 临时空库应用 V1–V5，未引入新表或迁移 |
+| 全量 verify | EligibilityGuardTest 3、EscalationProcessorTest 12、EscalationTest 8、EvaluationTest 10、ReportingTest 38。共 71 项通过，失败、错误和跳过均为 0，构建成功 |
+
+### 人工核对步骤
+
+1. 复跑专项命令，检查 `services/maintenance/target/surefire-reports` 的 EscalationProcessorTest 报告。本阶段没有页面、公开 API 或定时触发入口。未提供存储时 `process` 抛出 `ESCALATION_STORAGE_NOT_READY`，无业务副作用。
+2. 核对同轮重扫和双线程同时准备，一次记录、一次已记录。成功轮次只增加一条审计、每位接收人一条独立通知。伪造范围、时限变化、已派出或已验收的过期候选不产生升级。返工允许识别新轮次，原工单状态、版本、历史、座位意图不由升级处理器修改。
+3. 在 `secondNoticeFailureRollsBackAuditAndFirstNoticeThenRetriesWithFreshScope` 中，临时库触发器使第二条通知失败。升级审计及第一条通知全部回滚。重试重新解析接收人，只为仍获授权的接收人入队。确认失败原因采用受限代码、重试时间前不再查询 D、迟到的失败不覆盖成功。
+4. 审计传输替身首次失败后观察 RETRY、错误码及次数，恢复后同一载荷重发。通知使用本机回环 HTTP 替身，一人 202、一人 503，重试只发送后者并沿用 ID 与载荷。202 代表受理，未验证送达或已读。
+
+### 证据边界
+
+- 真实 PostgreSQL 覆盖现有工单行锁、状态转换、审计与通知入队、回滚及队列重试状态。仅测试环境移动重试时间和注入故障。
+- 升级存储替身通过内存中的候选事件与已提交审计行关联观察结果，失败状态在测试事务提交后记录。生产实现不依赖审计行去重。尚未验证升级表的唯一约束、跨表原子性、失败持久化或跨进程重启。待评审后需补测以上场景。
+- D 接收人、系统身份、派单资格和投递均使用替身。正式时限、升级策略、撤权复核、永久拒绝、调度及真实联调待完成。无远程 CI 或部署。CF-M3-006 保持 `in_progress`。
+
+## CF-M3-006 · 管理端超时展示 2C（2026-12-24，用户已验收当前隔离部分）
+
+[用户授权与内部口径](../../requirements/m3-joint-decisions.md) · [查询字段](../../../contracts/m3-repair-api.md) · [管理页面](../../../apps/web/src/views/ManagementView.vue) · [D 待办](../../requirements/m3-d-capability-requests.md)
+
+### 本地复现与结果
+
+仓库根目录执行后端命令，再进入前端目录。沿用上文 Maven 3.9.11、JDK 27、Node 24、npm 11 和已安装依赖。
+
+~~~powershell
+mvn -o "-Dmaven.repo.local=D:/CampusFlow-Tools/m2/repository" "-DargLine=-Djava.io.tmpdir=D:/CampusFlow-Tools/tmp" -B -ntp -f services/maintenance/pom.xml "-Dtest=EscalationViewTest,EscalationTest,EscalationProcessorTest" test
+mvn -o "-Dmaven.repo.local=D:/CampusFlow-Tools/m2/repository" "-DargLine=-Djava.io.tmpdir=D:/CampusFlow-Tools/tmp" -B -ntp -f services/maintenance/pom.xml verify
+Set-Location apps/web
+npm.cmd test -- src/components/WorkOrderEscalation.test.ts
+npm.cmd test
+npm.cmd run build
+~~~
+
+| 验证 | 实际观察 |
+| --- | --- |
+| [后端专项](../../../services/maintenance/src/test/java/io/campusflow/maintenance/EscalationViewTest.java) | 初次运行三个超时测试类 26/26，随后增加已完成工单保留升级历史测试。最终全量中 2C 查询 7 项、超时相关共 27 项通过 |
+| 权限反证 | 临时去掉 `Management.readDetail` 的派单权限判断，使用同一 Maven 前缀运行 `"-Dtest=EscalationViewTest#requiresBothPermissionsAndScopeBeforeReadingRecords" test`。1 项按预期失败，只读管理员响应出现 `$.escalation`。恢复后文件 SHA-256 与实验前一致 |
+| 后端全量 | 78/78 通过，失败、错误及跳过均为 0，构建成功。使用本机临时 PostgreSQL 17.11 和 V1–V5 |
+| [页面专项](../../../apps/web/src/components/WorkOrderEscalation.test.ts) | 初次 14/14，补充未配置提示和后台刷新失败恢复，最终 16/16 通过 |
+| 前端全量与构建 | 27 个文件 161/161 通过。vue-tsc 类型检查和 Vite 生产构建通过，转换 118 个模块 |
+
+### 人工核对
+
+1. 目前可复跑以上检查。已接入 M3 的环境使用范围内同时具备管理查询与派单权限的账号，查看 `/maintenance-management` 和 `/maintenance-management/:id`。有有效阶段历史但无正式时限配置时列表仅提示一次，详情显示阶段起点和“时限未配置”。未接入升级存储时显示“升级记录暂不可用”。
+2. 核对 `GET /api/v1/maintenance/management/work-orders` 及详情，列表按授权范围分页和筛选，不逐行请求详情。只有查询权时不返回升级字段，越范围详情 404。更换账号、院系、权限或刷新失败时不应显示旧范围的升级信息。
+3. 以下现已由隔离测试覆盖，待真实环境复验。比较时限内和已超时标记、上海时间、早期维修与返工轮次、本轮待重试及已完成后的历史。没有记录与没有接入明确区分，页面不提供升级触发按钮。检查详情不暴露接收人、系统操作者、审计事件 ID 和错误原文。
+4. 对照派单回执、独立操作历史、本人及维修人接口，确认未混入管理端超时信息。核对未知筛选参数被拒绝，原分页统计与状态筛选保持一致。
+
+后端以 MockMvc 进入实际管理查询和 D 客户端，授权使用本机 HTTP 替身，时限和升级记录来自测试配置。前端使用 Vitest、happy-dom、Vue 页面与实际客户端，路由和网络响应为替身。没有执行真实浏览器与前后端贯通、真实 D 登录、升级持久化、通知投递、远程 CI 或部署。CF-M3-006 保持 `in_progress`。
+
+## CF-M3-006 · 后台调度 2D（2026-12-24，用户已验收当前隔离部分）
+
+[调度器](../../../services/maintenance/src/main/java/io/campusflow/maintenance/EscalationSchedule.java) · [定时与开关测试](../../../services/maintenance/src/test/java/io/campusflow/maintenance/EscalationScheduleTest.java) · [数据库串联测试](../../../services/maintenance/src/test/java/io/campusflow/maintenance/EscalationProcessorTest.java) · [用户授权与内部方案](../../requirements/m3-joint-decisions.md) · [D 对接](../../requirements/m3-d-capability-requests.md)
+
+### 本地复现
+
+在仓库根目录使用前文的离线 Maven 和 JDK。以下是恢复正确实现后的命令。仅使用本机测试进程与临时库，不需要部署或配置 D。
+
+~~~powershell
+mvn -o "-Dmaven.repo.local=D:/CampusFlow-Tools/m2/repository" "-DargLine=-Djava.io.tmpdir=D:/CampusFlow-Tools/tmp" -B -ntp -f services/maintenance/pom.xml "-Dtest=EscalationProcessorTest,EscalationScheduleTest,EscalationTest,EscalationViewTest" test
+mvn -o "-Dmaven.repo.local=D:/CampusFlow-Tools/m2/repository" "-DargLine=-Djava.io.tmpdir=D:/CampusFlow-Tools/tmp" -B -ntp -f services/maintenance/pom.xml verify
+~~~
+
+| 检查 | 观察结果 |
+| --- | --- |
+| 定时器与启动条件 | 3 项。默认未注册，显式开启但逐一缺少策略、时限、存储、接收人或系统身份时仍不启动。非法策略被拒绝。空页有后续游标时继续，注入查询异常后从原游标重试，末页后从头开始。重复初始化仍为同一线程，关闭上下文终止扫描 |
+| 真实临时 PostgreSQL 17.11，沿用 V1–V5 | 处理器 15 项，含 2D 新增 3 项。实际定时器驱动扫描与提交，检查一条新增审计及两位接收人的通知。异常历史占整页时仍找到后两单，重扫没有重复入队，工单、历史、M1 意图不变。单笔意外异常不阻塞后续，准备失败进入待重试，未到期不重复查 D |
+| 游标反证 | 临时将 `after = batch.nextAfter()` 改为 `after = null`，用同一 Maven 前缀运行 `"-Dtest=EscalationProcessorTest#scheduledPagesSkipBrokenHistoryAndWrapWithoutDuplicateEvents" test`。1 项按预期失败，首个异常页期望 `more=true`，实际为 `false`。恢复前后原文件 SHA-256 一致，前缀 `FEC6163D275F` |
+| 恢复后验证 | 超时专项 33/33，M3 后端全量 84/84，失败、错误、跳过均为 0，Maven 构建成功 |
+
+### 人工验收与未覆盖范围
+
+1. 复跑专项命令，对照测试报告与上表。测试中缺少适配口和注入故障会触发预期告警。检查调度日志只含计数、结果分类或异常类型，无凭据、工单正文或用户身份。
+2. 对照 `realTimerScansAndCommitsBeforeTheNextSweep`、`scheduledPagesSkipBrokenHistoryAndWrapWithoutDuplicateEvents`、`scheduledPageIsolatesFailuresAndHonorsRetryDeadline` 的数据库断言。时限和间隔由测试显式提供，临时库随测试结束关闭。页面和公开 API 无变化，没有手工触发入口。
+3. 正式配置未开启 `maintenance.escalation-enabled`。扫描游标仅在本进程有效。一轮所需时间包含各页处理和等待，重试时间是最早允许处理的时间。正式启用前需按规模评估积压、重启及多实例行为。
+
+D 目录、系统身份、升级存储使用测试替身。2D 验证到实际本地队列表为止，2B 既有投递测试仍使用本机 HTTP 替身。未验证真实升级表唯一性、进程重启恢复、D 授权或真实送达。未改或运行前端、未操作服务器、未执行远程 CI。CF-M3-006 保持 `in_progress`。

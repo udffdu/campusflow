@@ -18,6 +18,6 @@ class ManagementApi {
     @GetMapping Map<String,Object> list(@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size,@RequestParam(required=false) String status,HttpServletRequest req){
         return management.list(actor(req,Set.of("page","size","status")),page,size,status);
     }
-    @GetMapping("/{id}") Map<String,Object> detail(@PathVariable UUID id,HttpServletRequest req){return management.detail(actor(req,Set.of()),id);}
+    @GetMapping("/{id}") Map<String,Object> detail(@PathVariable UUID id,HttpServletRequest req){return management.readDetail(actor(req,Set.of()),id);}
     @GetMapping("/{id}/history") Object history(@PathVariable UUID id,HttpServletRequest req){return management.detail(actor(req,Set.of()),id).get("history");}
 }

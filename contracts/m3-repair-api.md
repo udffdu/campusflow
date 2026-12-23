@@ -41,3 +41,16 @@ D 确认 maintenance.repair 和 maintenance.accept 角色映射；A 共同评审
 - 仅在存储接口的测试替身下验证成功响应。200 返回 `id/status/version/updatedAt/evaluation`，评价包含 `rating/comment/createdAt`。同一报修人、工单、动作和键重试先复核权限与归属，再比较含原版本号的规范化请求，原样重放首次响应。不同键不能重复评价。
 - 详情沿用原接口。本人详情和范围内兼具调度权限的管理详情可见全文。维修详情只返回评分，调度员兼任该单维修人时管理详情同样只返回评分。缺少调度权限证明的管理详情不展示评价。现有列表、历史备注和审计不返回评价文字。
 - 待 M3 评审的扩展包括 `EVALUATED` 历史、可选 `evaluation` 详情及新表。评价成功时主状态保持 COMPLETED，版本加一，更新服务端时间，历史的前后状态相同，复用 lifecycle_results、audit_outbox。无新增座位同步意图或通知。新表实现需使用同一个 M3 数据源和本地事务。
+
+## CF-M3-006 · 管理查询 2C（M3 内部只读扩展，待评审）
+
+`GET /api/v1/maintenance/management/work-orders` 的列表项与 `GET /api/v1/maintenance/management/work-orders/{id}` 的详情可含 `escalation`。保持原分页、状态筛选与授权范围。当前内部实现要求 D 对 `maintenance.read.scope` 明确允许且身份具备 `maintenance.dispatch`，仅管理查询权时省略此字段。派单回执、独立操作历史、报修人和维修人接口均不新增此字段。
+
+| 字段 | 含义 |
+| --- | --- |
+| `state` | `ON_TIME` 时限内，`OVERDUE` 达到或超过本轮截止时间，`UNCONFIGURED` 未配置时限，`INVALID_HISTORY` 无法确认阶段起点，`CLOSED` 工单已完成 |
+| `startedAt`、`dueAt` | 已核实的阶段起点和截止时间。未配置时仅返回起点，异常或完成时均省略。以服务端时间判定，客户端不自行套用阈值 |
+| `records` | 仅详情可含。省略表示记录来源不可用，空数组表示已查询且无记录。按升级发生时间、阶段入口历史 ID 升序，每项只含 `stage`、`dueAt`、`occurredAt`、`current`。本轮以历史 ID 区分返工，已完成后所有记录为过去轮次 |
+| `retry` | 仅详情在本轮超时且无成功记录、存在重试信息时返回 `attempts`、`retryAt`。不包含内部错误原因，也不代表通知重试 |
+
+时间使用 UTC ISO-8601，按上海时间展示。升级记录只代表 M3 的本地事实。越范围详情仍返回 404。存储返回其他工单或重复轮次时拒绝该详情，返回 503 `ESCALATION_RECORDS_INVALID`。正式时限与记录读取适配器尚未配置，当前无手动升级操作。

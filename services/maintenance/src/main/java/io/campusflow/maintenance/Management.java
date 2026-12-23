@@ -9,7 +9,10 @@ import java.util.*;
 public class Management {
     private final JdbcTemplate db; private final WorkOrderHistory history;
     private final EvaluationView evaluations;
-    public Management(JdbcTemplate db,WorkOrderHistory history, EvaluationView evaluations) { this.db=db;this.history=history;this.evaluations=evaluations; }
+    private final EscalationView escalations;
+    public Management(JdbcTemplate db, WorkOrderHistory history, EvaluationView evaluations, EscalationView escalations) {
+        this.db=db; this.history=history; this.evaluations=evaluations; this.escalations=escalations;
+    }
     private String scope(DClient.Actor actor,List<Object> args) {
         if(actor.admin()) return "true"; // ADMIN still requires D allowed=true for maintenance.read.scope.
         args.add(actor.departmentId()); return "department_id=?";
@@ -31,8 +34,17 @@ public class Management {
         long total=db.queryForObject("select count(*) from work_orders where "+where,Long.class,args.toArray());
         args.add(size);args.add((long)page*size);
         var items=db.query("select id,room_id,fault_type,left(description,120) as description,status,created_at,assignee_id,dispatcher_id,assigned_at,updated_at,version from work_orders where "+where+" order by created_at desc,id desc limit ? offset ?",this::row,args.toArray());
+        if (actor.canDispatch()) escalations.annotate(items, false);
         return Map.of("items",items,"page",page,"size",size,"total",total);
     }
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Map<String,Object> readDetail(DClient.Actor actor,UUID id) {
+        var order = detail(actor, id);
+        if (actor.canDispatch()) escalations.annotate(List.of(order), true);
+        return order;
+    }
+
+    // Dispatch receipts and the history endpoint keep their existing projections.
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Map<String,Object> detail(DClient.Actor actor,UUID id) {
         List<Object> args=new ArrayList<>();String where=scope(actor,args);args.add(id);
